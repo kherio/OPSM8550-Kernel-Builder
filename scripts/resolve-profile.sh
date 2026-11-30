@@ -299,7 +299,7 @@ fi
 # fail during profile resolution. Use the canonical upstream and pin the tested
 # revision so packaging does not change underneath otherwise identical builds.
 ANYKERNEL_REPO="https://github.com/osm0sis/AnyKernel3.git"
-ANYKERNEL_COMMIT="020dfeccf9d7e962a48400fc94d3e451df92eead"
+ANYKERNEL_COMMIT="41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1"
 
 case "$KERNEL_SOURCE" in
   OnePlusOSS)

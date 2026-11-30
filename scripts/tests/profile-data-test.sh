@@ -107,7 +107,7 @@ grep -Fq 'GIT_TERMINAL_PROMPT=0 git -C "$repo_dir" fetch' "$GIT_HELPERS_SCRIPT" 
   || fail "git fetch must not wait for credentials in CI"
 grep -Fq 'ANYKERNEL_REPO="https://github.com/osm0sis/AnyKernel3.git"' "$RESOLVER_SCRIPT" \
   || fail "resolver must use the canonical live AnyKernel3 repository"
-grep -Fq 'ANYKERNEL_COMMIT="020dfeccf9d7e962a48400fc94d3e451df92eead"' "$RESOLVER_SCRIPT" \
+grep -Fq 'ANYKERNEL_COMMIT="41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1"' "$RESOLVER_SCRIPT" \
   || fail "resolver must pin the tested AnyKernel3 revision"
 grep -Fq 'sanitize_cached_anykernel_checkout AnyKernel3' "$ANYKERNEL_PACKAGE_SCRIPT" \
   || fail "AnyKernel packaging must sanitize a restored checkout"
