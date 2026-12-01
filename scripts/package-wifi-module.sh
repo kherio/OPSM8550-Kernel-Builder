@@ -30,6 +30,7 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/lib" "$WORK/META-INF/com/google/android"
 cp "$STAGE/88x2bu.ko" "$WORK/lib/"
 cp "${SCRIPT_DIR}/wifi-module/nh-wifi.sh" "$WORK/nh-wifi.sh"
+cp "${SCRIPT_DIR}/wifi-module/action.sh" "$WORK/action.sh"
 cp "${SCRIPT_DIR}/wifi-module/README.txt" "$WORK/README.txt"
 touch "$WORK/skip_mount"
 
@@ -39,7 +40,7 @@ name=NetHunter Wi-Fi: RTL8812BU (TP-Link Archer T3U Plus)
 version=${KERNEL_RELEASE}
 versionCode=$(date -u +%Y%m%d)
 author=kherio
-description=Wi-Fi USB driver (88x2bu) built against kernel ${KERNEL_RELEASE}. Not loaded automatically: run nh-wifi.sh load.
+description=Wi-Fi USB driver (88x2bu) built against kernel ${KERNEL_RELEASE}. Tap Action to load/reload it.
 EOF_PROP
 
 # Standard module installer stubs (KernelSU/Magisk read META-INF).
@@ -48,8 +49,9 @@ echo '#MAGISK' > "$WORK/META-INF/com/google/android/updater-script"
 cat > "$WORK/customize.sh" <<'EOF_CUST'
 SKIPUNZIP=0
 chmod 0755 "$MODPATH/nh-wifi.sh"
-ui_print "- Driver 88x2bu installed. Load it with:"
-ui_print "  su -c sh /data/adb/modules/nethunter-wifi-rtl88x2bu/nh-wifi.sh load"
+chmod 0755 "$MODPATH/action.sh"
+ui_print "- Driver 88x2bu installed. Use the Action button in the manager app to load it,"
+ui_print "  or run: su -c sh /data/adb/modules/nethunter-wifi-rtl88x2bu/nh-wifi.sh load"
 EOF_CUST
 
 mkdir -p "$ASSET_DIR"

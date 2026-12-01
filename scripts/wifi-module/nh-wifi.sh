@@ -32,8 +32,14 @@ case "$1" in
     ip link 2>/dev/null | grep -E 'wlan|wlx'
     dmesg | grep -iE '88x2bu|rtw_' | tail -n 15
     ;;
+  reload)
+    if grep -q "^$NAME " /proc/modules; then
+      rmmod "$NAME" || { echo "rmmod failed; a bound interface may still be up. Try: ip link set <iface> down"; exit 1; }
+    fi
+    exec "$0" load
+    ;;
   *)
-    echo "usage: sh nh-wifi.sh load [module options] | unload | status"
+    echo "usage: sh nh-wifi.sh load [module options] | unload | status | reload"
     exit 1
     ;;
 esac
