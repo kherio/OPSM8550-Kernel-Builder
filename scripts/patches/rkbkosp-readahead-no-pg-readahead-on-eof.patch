@@ -1,0 +1,64 @@
+From 5050deb39df85816cbe6ccff4ea26b4797a6e179 Mon Sep 17 00:00:00 2001
+From: LFRon <ronforever@outlook.com>
+Date: Tue, 6 Oct 2026 22:40:12 +0800
+Subject: [PATCH] [Modified] mm/readahead: no PG_readahead on EOF
+
+When readahead pulls in all the remaining pages for a file, setting the
+readahead bit is counter productive.  The async readahead it would trigger
+would almost certainly be a no-op.  Additionally, for mmap'd file IO, the
+readahead bit limits the fault around [1], causing an extra minor fault
+when the page is accessed.
+
+This was discovered when looking at /sys/kernel/tracing/events/readahead
+traces for a simple program.  With the patch applied, fewer
+page_cache_ra_unbounded calls are observed.
+
+[1] do_fault_around calls filemap_map_pages, which finds eligible pages
+    by calling next_uptodate_folio [2]. next_uptodate_folio skips pages
+    with PG_readahead set [3].
+
+Link: https://github.com/torvalds/linux/blob/v7.0/mm/filemap.c#L3921-L3939 [2]
+Link: https://github.com/torvalds/linux/blob/v7.0/mm/filemap.c#L3721-L3722 [3]
+Link: https://lore.kernel.org/20260508181237.670645-1-fmayle@google.com
+Signed-off-by: Frederick Mayle <fmayle@google.com>
+Reviewed-by: Jan Kara <jack@suse.cz>
+Cc: Kalesh Singh <kaleshsingh@google.com>
+Cc: Suren Baghdasaryan <surenb@google.com>
+Cc: Matthew Wilcox (Oracle) <willy@infradead.org>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+commit de97ae6222c1326db5475467879887d0dd2c62a6 upstream.
+
+Signed-off-by: LFRon <ronforever@outlook.com>
+
+Modified for the 5.15 backport by LFRon <ronforever@outlook.com>; the additional changes made are:
+only the do_page_cache_ra() hunk is applicable: 5.15 has no page_cache_ra_order()/mapping_min_folio_order()/mapping_max_folio_order() multi-order readahead, so the page_cache_ra_order() hunk is dropped. do_page_cache_ra() already has the lookahead_size parameter.
+
+Co-authored-by: LFRon <ronforever@outlook.com>
+Co-authored-by: Frederick Mayle <fmayle@google.com>
+
+(cherry picked from commit fef433c8f0c479dccafa362e3cd1adba17405380)
+---
+ mm/readahead.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/mm/readahead.c b/mm/readahead.c
+index 30d1b1fc6170..90783258c6cc 100644
+--- a/mm/readahead.c
++++ b/mm/readahead.c
+@@ -274,8 +274,11 @@ void do_page_cache_ra(struct readahead_control *ractl,
+ 	if (index > end_index)
+ 		return;
+ 	/* Don't read past the page containing the last byte of the file */
+-	if (nr_to_read > end_index - index)
++	if (nr_to_read > end_index - index) {
+ 		nr_to_read = end_index - index + 1;
++		/* We've reached the end, so don't set a readahead marker. */
++		lookahead_size = 0;
++	}
+ 
+ 	page_cache_ra_unbounded(ractl, nr_to_read, lookahead_size);
+ }
+-- 
+2.43.0
+

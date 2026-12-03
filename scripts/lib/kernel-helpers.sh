@@ -265,6 +265,18 @@ apply_thin_lto_config() {
   enable_config_values "$config_file" CONFIG_LTO_CLANG_THIN
 }
 
+# This gki_defconfig already builds MGLRU in (CONFIG_LRU_GEN=y) but leaves it
+# switched off at boot; CONFIG_LRU_GEN_ENABLED just flips the runtime default
+# on. Config-only, no struct layout change, so no vendor-module ABI impact.
+# Left out of the "No root changes" preset for the same reason as ThinLTO
+# above: that preset means a config untouched beyond what KSU_TYPE requires.
+apply_mglru_config() {
+  local config_file="$1"
+
+  [[ "$KSU_TYPE" != "None" ]] || return 0
+  enable_config_values "$config_file" CONFIG_LRU_GEN_ENABLED
+}
+
 # Builds BBR in and makes it the default congestion control. The default queue
 # discipline is left alone: BBR paces internally, and fq stays available.
 apply_tcp_bbr_config() {
@@ -393,6 +405,7 @@ apply_variant_configs() {
   local config_file="$1"
 
   apply_thin_lto_config "$config_file"
+  apply_mglru_config "$config_file"
   apply_tcp_bbr_config "$config_file"
   apply_lazy_rcu_config "$config_file"
   apply_wq_power_efficient_config "$config_file"
@@ -487,4 +500,43 @@ apply_root_hiding_fixes() {
     exit 1
   }
   echo "[+] Applied root hiding fixes (ptrace message leak, Unicode path bypass)."
+}
+
+# Three small, self-contained mainline backports (verified against this exact
+# kernel's own pinned commit, so they apply cleanly): avoid an unconditional
+# per-write wakeup on pipes unless an EPOLLET consumer actually needs it,
+# compute psi's state mask in one pass instead of one switch per state, and
+# stop setting PG_readahead when readahead already reached EOF (which only
+# ever triggered a pointless async readahead). None of them touch a struct
+# pinned in android/abi_gki_aarch64.xml, so there is no vendor-module ABI
+# impact; applied unconditionally since all three are strict wins with no
+# behavior anyone would want to opt out of.
+apply_rkbkosp_backports() {
+  local patch_dir="$1"
+  local patch_file
+
+  for patch_file in rkbkosp-pipe-epollet-wakeup.patch rkbkosp-psi-state-mask.patch rkbkosp-readahead-no-pg-readahead-on-eof.patch; do
+    test -f "${patch_dir}/${patch_file}" || {
+      echo "::error::Backport patch ${patch_file} is missing from ${patch_dir}."
+      exit 1
+    }
+    patch -p1 --forward --no-backup-if-mismatch < "${patch_dir}/${patch_file}" || {
+      echo "::error::Backport patch ${patch_file} did not apply to this kernel source."
+      exit 1
+    }
+  done
+
+  grep -Fq 'wait->_key & EPOLLET' fs/pipe.c || {
+    echo "::error::pipe EPOLLET-wakeup backport is not present in fs/pipe.c after patching."
+    exit 1
+  }
+  grep -Fq 'test_states' kernel/sched/psi.c || {
+    echo "::error::psi state-mask backport is not present in kernel/sched/psi.c after patching."
+    exit 1
+  }
+  grep -Fq "don't set a readahead marker" mm/readahead.c || {
+    echo "::error::readahead EOF backport is not present in mm/readahead.c after patching."
+    exit 1
+  }
+  echo "[+] Applied rkbkosp backports (pipe EPOLLET wakeup, psi state mask, readahead EOF)."
 }

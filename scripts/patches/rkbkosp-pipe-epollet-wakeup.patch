@@ -1,0 +1,103 @@
+From 39a6e73e4a29632e935c91e470f97f447a97a08f Mon Sep 17 00:00:00 2001
+From: LFRon <ronforever@outlook.com>
+Date: Tue, 6 Oct 2026 20:54:13 +0800
+Subject: [PATCH] [Modified] pipe: only enable the extra wake_up(rd_wait) for
+ EPOLLET consumers
+
+pipe_poll() unconditionally sets ->poll_usage on the first call, forcing
+anon_pipe_write() to wake up readers on every write even if the pipe was
+not empty.
+
+The reason is that some legacy epoll(EPOLLET) users depend on historical
+per-write wakeups, see commit 3a34b13a88ca ("pipe: make pipe writes always
+wake up readers").
+
+Rename ->poll_usage to ->pseudo_edgetrigger to make the purpose clearer,
+update the comments, and change pipe_poll() to set ->pseudo_edgetrigger
+only if wait->_key & EPOLLET is true. This check should catch both users,
+and this way poll/select and epoll without EPOLLET users will not pay for
+the extra wakeup.
+
+Signed-off-by: Oleg Nesterov <oleg@redhat.com>
+Link: https://patch.msgid.link/anCNoW-x0bcB2ggg@redhat.com
+Signed-off-by: Christian Brauner (Amutable) <brauner@kernel.org>
+
+commit f1cebdec9739911cf066e6ce2e02c511f0d124d5 upstream.
+
+Signed-off-by: LFRon <ronforever@outlook.com>
+
+Modified for the 5.15 backport by LFRon <ronforever@outlook.com>; the additional changes made are:
+this tree's pipe write path is pipe_write() rather than
+upstream's anon_pipe_write(), and the ->poll_usage member name/type is KEPT
+unchanged (struct pipe_inode_info is pinned in android/abi_gki_aarch64.xml;
+renaming it would change the genksyms CRC and break prebuilt vendor modules).
+Only the comment and the EPOLLET-gated set logic follow upstream.
+
+Co-authored-by: LFRon <ronforever@outlook.com>
+Co-authored-by: Oleg Nesterov <oleg@redhat.com>
+
+(cherry picked from commit 1f5e6594f0f669d68643ca72cb4050cbab81eb29)
+---
+ fs/pipe.c                 | 17 +++++++++++------
+ include/linux/pipe_fs_i.h |  2 +-
+ 2 files changed, 12 insertions(+), 7 deletions(-)
+
+diff --git a/fs/pipe.c b/fs/pipe.c
+index 6c76ca69d92e..a0c936dc451d 100644
+--- a/fs/pipe.c
++++ b/fs/pipe.c
+@@ -591,10 +591,9 @@ pipe_write(struct kiocb *iocb, struct iov_iter *from)
+ 	 * how (for example) the GNU make jobserver uses small writes to
+ 	 * wake up pending jobs
+ 	 *
+-	 * Epoll nonsensically wants a wakeup whether the pipe
+-	 * was already empty or not.
++	 * ->poll_usage enables per-write wakeups, see pipe_poll()
+ 	 */
+-	if (was_empty || pipe->poll_usage)
++	if (was_empty || READ_ONCE(pipe->poll_usage))
+ 		wake_up_interruptible_sync_poll(&pipe->rd_wait, EPOLLIN | EPOLLRDNORM);
+ 	kill_fasync(&pipe->fasync_readers, SIGIO, POLL_IN);
+ 	if (wake_next_writer)
+@@ -648,7 +647,6 @@ static long pipe_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
+ 	}
+ }
+ 
+-/* No kernel lock held - fine */
+ static __poll_t
+ pipe_poll(struct file *filp, poll_table *wait)
+ {
+@@ -656,8 +654,15 @@ pipe_poll(struct file *filp, poll_table *wait)
+ 	struct pipe_inode_info *pipe = filp->private_data;
+ 	unsigned int head, tail;
+ 
+-	/* Epoll has some historical nasty semantics, this enables them */
+-	WRITE_ONCE(pipe->poll_usage, 1);
++	/*
++	 * Legacy epoll(EPOLLET) users depend on historical per-write wakeups,
++	 * see 3a34b13a88ca ("pipe: make pipe writes always wake up readers")
++	 * and the ->poll_usage check in pipe_write().
++	 */
++	if ((filp->f_mode & FMODE_READ) &&
++	    wait && (wait->_key & EPOLLET) &&
++	    unlikely(!READ_ONCE(pipe->poll_usage)))
++		WRITE_ONCE(pipe->poll_usage, true);
+ 
+ 	/*
+ 	 * Reading pipe state only -- no need for acquiring the semaphore.
+diff --git a/include/linux/pipe_fs_i.h b/include/linux/pipe_fs_i.h
+index c90f0a39d324..bf93c080a388 100644
+--- a/include/linux/pipe_fs_i.h
++++ b/include/linux/pipe_fs_i.h
+@@ -48,7 +48,7 @@ struct pipe_buffer {
+  *	@files: number of struct file referring this pipe (protected by ->i_lock)
+  *	@r_counter: reader counter
+  *	@w_counter: writer counter
+- *	@poll_usage: is this pipe used for epoll, which has crazy wakeups?
++ *	@poll_usage: has an EPOLLET consumer, enable per-write wakeups
+  *	@fasync_readers: reader side fasync
+  *	@fasync_writers: writer side fasync
+  *	@bufs: the circular array of pipe buffers
+-- 
+2.43.0
+

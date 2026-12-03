@@ -199,6 +199,8 @@ if [[ "$KSU_TYPE" == *nomount* ]]; then
   verify_nomount_source_integration
 fi
 
+apply_rkbkosp_backports "${SCRIPT_DIR}/patches"
+
 if [[ "$ROOT_HIDING_FIXES" == 1 ]]; then
   apply_root_hiding_fixes "${SCRIPT_DIR}/patches"
 fi
