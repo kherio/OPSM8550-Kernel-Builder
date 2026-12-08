@@ -246,7 +246,15 @@ if [[ "$KSU_TYPE" == *susfs* ]]; then
   SUSFS_MIN_VERSION="2.3.0"
   resolve_susfs_settings "$SOC" "$KERNEL_BRANCH"
   case "$KSU_TYPE" in
-    SukiSU-Ultra-with-susfs-KPM|SukiSU-Ultra-with-susfs-nomount-KPM|SukiSU-Ultra-with-susfs-zeromount-KPM|BakaSU-with-susfs|BakaSU-with-susfs-nomount|BakaSU-with-susfs-zeromount|FinaSU-with-susfs|FinaSU-with-susfs-nomount)
+    # TEMPORARY, this branch only: compatibility test build for FinaSU against
+    # the current SUSFS branch head, to check whether the su-session pin
+    # (su_session_compatible_susfs_commit) is still needed. Do not merge.
+    FinaSU-with-susfs|FinaSU-with-susfs-nomount)
+      SUSFS_COMMIT="$(git_ls_remote_retry --exit-code "$SUSFS_REPO" "refs/heads/${SUSFS_REF}" \
+        | awk 'NR == 1 {print $1}')"
+      echo "::notice::[TEST] Using latest SUSFS $SUSFS_REF commit $SUSFS_COMMIT for $KSU_TYPE (compat check, not the su-session pin)."
+      ;;
+    SukiSU-Ultra-with-susfs-KPM|SukiSU-Ultra-with-susfs-nomount-KPM|SukiSU-Ultra-with-susfs-zeromount-KPM|BakaSU-with-susfs|BakaSU-with-susfs-nomount|BakaSU-with-susfs-zeromount)
       SUSFS_COMMIT="$(su_session_compatible_susfs_commit "$SUSFS_REF")"
       echo "::notice::Using su-session-compatible SUSFS v2.3.0 commit $SUSFS_COMMIT for $SUSFS_REF ($KSU_TYPE)."
       ;;
