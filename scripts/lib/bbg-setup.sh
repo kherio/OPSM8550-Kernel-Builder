@@ -10,7 +10,10 @@
 #
 
 BBG_REPO_URL="https://github.com/vc-teahouse/Baseband-guard"
-BBG_PINNED_COMMIT="028ff7fd509e2104596da7cc1ef8e6ce2a0c9082"
+# 2026-11-23: adds Android18-7.3/6.18 support, both gated behind
+# LINUX_VERSION_CODE checks our 5.15.223 never meets; no functional change
+# for this kernel, bumped just to stay current.
+BBG_PINNED_COMMIT="48d9fdea643bcb41d204541400e9d8656b97a54f"
 BBG_DEFAULT_LSM="landlock,lockdown,yama,loadpin,safesetid,integrity,selinux,smack,tomoyo,apparmor,bpf"
 
 install_baseband_guard() {
