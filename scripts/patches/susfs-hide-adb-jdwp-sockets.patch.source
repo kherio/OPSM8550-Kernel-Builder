@@ -1,0 +1,25 @@
+Vendored unmodified from WildKernels/kernel_patches, commit 70c394f16d82b0f85a4f07617630d82dde6d203c
+  common/hide_adb_jdwp_sockets.patch
+
+Hides the /dev/socket/adbd and jdwp-control unix sockets from app-UID
+processes, via SUSFS's fillonedir/filldir hooks (fs/readdir.c) and
+new susfs-aware unix_bind/unix_stream_connect/unix_dgram_connect
+wrappers (net/unix/af_unix.c) -- same anti-root-detection purpose as
+the rest of SUSFS, so only applied when KSU_TYPE includes susfs.
+
+This patch also touches fs/susfs.c and include/linux/susfs_def.h,
+which only exist in the tree after the real SUSFS source has been
+fetched and applied by apply_susfs_full() (requires gitlab.com, which
+this sandbox cannot reach). So unlike the generic WildKernels
+tunables, this one could only be partially dry-run verified here:
+
+  - fs/readdir.c:   applies cleanly (fuzz 2, ordinary drift)
+  - net/unix/af_unix.c: applies cleanly (ordinary offsets)
+  - fs/susfs.c / include/linux/susfs_def.h: NOT verifiable in this
+    sandbox -- same category of risk that caused the earlier
+    fs/stat.c multi-round failure on the FinaSU SUSFS pin. Decision
+    2026-12-12: add it anyway (gated to apply only after
+    apply_susfs_full has copied the real SUSFS source in), and treat
+    the next real build with SUSFS enabled as the actual test. If it
+    rejects, diagnose from the .rej the same way the stat.c hunk was
+    fixed -- don't assume it's the same failure.

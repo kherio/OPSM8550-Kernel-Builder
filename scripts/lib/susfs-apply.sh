@@ -491,6 +491,46 @@ patch_susfs_logi_rl_fallback() {
   echo "[+] Added a no-op SUSFS_LOGI_RL fallback to $file (missing when CONFIG_KSU_SUSFS_ENABLE_LOG is off)."
 }
 
+# Vendored from WildKernels/kernel_patches (hide_adb_jdwp_sockets.patch).
+# Hides /dev/socket/adbd and jdwp-control unix sockets from app-UID processes
+# -- anti-root-detection, same spirit as the rest of SUSFS. Unlike the generic
+# WildKernels tunables, this one touches fs/susfs.c and susfs_def.h, which
+# only exist in the tree *after* apply_susfs_full has copied the real SUSFS
+# source in, so it cannot be dry-run tested the way those were (no sandbox
+# access to the real SUSFS source -- same limitation as the stat.c pin
+# above). Only call this after apply_susfs_full has returned successfully.
+# If this ever rejects on a real build, treat it the same way as the SUSFS
+# stat.c hunk: read the .rej, adjust, re-verify, don't just retry blindly.
+apply_susfs_adb_jdwp_hiding() {
+  local patch_dir="$1"
+  local patch_file="${patch_dir}/susfs-hide-adb-jdwp-sockets.patch"
+
+  test -f "$patch_file" || {
+    echo "::error::susfs-hide-adb-jdwp-sockets.patch is missing from ${patch_dir}."
+    exit 1
+  }
+  test -f fs/susfs.c || {
+    echo "::error::fs/susfs.c is missing; apply_susfs_adb_jdwp_hiding must run after apply_susfs_full."
+    exit 1
+  }
+
+  if ! patch -p1 --forward --no-backup-if-mismatch < "$patch_file"; then
+    echo "==== ADB/JDWP HIDING PATCH FAILED ===="
+    find . -name "*.rej" -print -exec sh -c 'echo "---- $1 ----"; cat "$1"' _ {} \;
+    exit 1
+  fi
+
+  grep -Fq 'SUSFS_FILLDIR_SKIP' include/linux/susfs_def.h || {
+    echo "::error::SUSFS_FILLDIR_SKIP is not present in include/linux/susfs_def.h after patching."
+    exit 1
+  }
+  grep -Fq 'susfs_unix_bind' net/unix/af_unix.c || {
+    echo "::error::susfs_unix_bind is not present in net/unix/af_unix.c after patching."
+    exit 1
+  }
+  echo "[+] Applied adb/jdwp socket hiding (SUSFS)."
+}
+
 apply_susfs_full() {
   local susfs_ref="$1"
   local susfs_commit="$2"

@@ -176,6 +176,7 @@ if [[ "$KSU_TYPE" == *susfs* ]]; then
   : "${SUSFS_PATCH_FILE:?}"
   apply_susfs_full "$SUSFS_REF" "$SUSFS_COMMIT" "$SUSFS_PATCH_FILE"
   verify_susfs_source_integration "${KSU_KERNEL_DIR}"
+  apply_susfs_adb_jdwp_hiding "${SCRIPT_DIR}/patches"
 fi
 
 apply_ksu_uapi_backports
@@ -217,6 +218,7 @@ fi
 
 if [[ "$DROIDSPACES" == 1 ]]; then
   apply_droidspaces_kabi_patch "${SCRIPT_DIR}/patches"
+  apply_droidspaces_ghost_task_fix "${SCRIPT_DIR}/patches"
 fi
 
 # Match the ROM kernel's CONFIG_LOCALVERSION_AUTO result without inheriting the

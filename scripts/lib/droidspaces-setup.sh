@@ -48,6 +48,44 @@ apply_droidspaces_kabi_patch() {
   } | tee droidspaces-source-proof.txt
 }
 
+# Vendored from WildKernels/kernel_patches (0001-Return-ghost-task-if-task-is-null...).
+# OnePlus/Oppo's own kernel security module (oplus_bsp_midas) looks up PIDs of
+# processes it's watching; a Droidspaces container's processes can live
+# outside the PID namespace midas expects, so find_task_by_vpid() returns
+# NULL for them. This makes midas get a harmless placeholder task instead of
+# NULL specifically when midas itself is the caller, everyone else still gets
+# NULL as before. This is Droidspaces-specific (gated on DROIDSPACES=1); it
+# can only be meaningfully exercised by actually running a Droidspaces
+# container on-device, which this sandbox cannot do, so treat the first real
+# build with Droidspaces enabled as the real test of this one.
+DROIDSPACES_GHOST_TASK_PATCH="droidspaces-ghost-task-midas.patch"
+
+apply_droidspaces_ghost_task_fix() {
+  local patch_dir="$1"
+  local patch_file="${patch_dir}/${DROIDSPACES_GHOST_TASK_PATCH}"
+
+  [[ "${DROIDSPACES:-0}" == 1 ]] || return 0
+
+  test -f "$patch_file" || {
+    echo "::error::Droidspaces ghost-task patch is missing: ${patch_file}"
+    exit 1
+  }
+  patch -p1 --forward --no-backup-if-mismatch < "$patch_file" || {
+    echo "::error::Droidspaces ghost-task patch did not apply to this kernel source."
+    exit 1
+  }
+
+  grep -Fq 'init_ghost_task' kernel/pid.c || {
+    echo "::error::init_ghost_task is not present in kernel/pid.c after patching."
+    exit 1
+  }
+  grep -Fq 'oplus_bsp_midas' kernel/pid.c || {
+    echo "::error::oplus_bsp_midas check is not present in kernel/pid.c after patching."
+    exit 1
+  }
+  echo "[+] Applied Droidspaces ghost-task fix for oplus_bsp_midas."
+}
+
 droidspaces_config_keys() {
   local fragment="${DROIDSPACES_CONFIG_DIR:?}/droidspaces.config"
   [[ -f "$fragment" ]] || {

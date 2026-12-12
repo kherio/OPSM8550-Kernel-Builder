@@ -1,0 +1,28 @@
+Vendored unmodified from WildKernels/kernel_patches, commit 70c394f16d82b0f85a4f07617630d82dde6d203c
+  common/droidspaces/0001-Return-ghost-task-if-task-is-null-and-is-requested-b.patch
+  original author: fatalcoder524
+
+Device/vendor-specific workaround for Droidspaces + OnePlus/Oppo's
+oplus_bsp_midas kernel module: when midas looks up the PID of a process
+living inside a Droidspaces container's namespace, find_task_by_vpid()
+can legitimately return NULL (the task isn't visible the way midas
+expects). This patch makes find_task_by_vpid() hand midas a static
+placeholder "ghost" task instead of NULL when midas itself is the
+caller (checked by comparing the calling module's name); every other
+caller still gets NULL exactly as before.
+
+Verified: applies cleanly (ordinary offsets only) against this
+kernel's pinned source. NOT verified beyond that -- the actual
+behavior only matters when a Droidspaces container's processes
+interact with oplus_bsp_midas on a real device, which cannot be
+exercised in this sandbox. Treat the first real build+flash with
+DROIDSPACES=1 as the real test.
+
+Not vendored from the same droidspaces/ directory (checked, not
+included, per explicit decision 2026-12-12): the companion
+"Guard USER_NS for non-root users" patch. That one restricts
+unprivileged user-namespace creation for *any* process on the device,
+not just Droidspaces-related ones -- a general security-policy change
+with real potential to break legitimate apps (sandboxed browsers,
+some VPN/firewall implementations) that use unprivileged userns. Left
+out as too broad a call to make unilaterally.
