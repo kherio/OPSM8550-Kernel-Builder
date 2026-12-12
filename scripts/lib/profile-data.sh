@@ -221,9 +221,12 @@ finasu_compatible_susfs_commit() {
 
   # FinaSU carries its own SUSFS layer and tracks its own master continuously,
   # so its pin is independent of su_session_compatible_susfs_commit() above
-  # (which stays frozen for SukiSU Ultra/BakaSU). Verified on-device 2026-12-12
-  # (OnePlus 11, FinaSU + SUSFS + NoMount): booted, manager shows "Funcionando",
-  # hook type "SUSFS Inline Syscall Redirect", SUSFS v2.4.0 Built-In.
+  # (which stays frozen for SukiSU Ultra/BakaSU). This commit's kernel-side
+  # patch rejects a vfs_statx() hunk against the KernelSU sucompat redirect
+  # on a FinaSU tree (see apply_susfs_stat_fix() in susfs-apply.sh, which
+  # discards that hunk, since FinaSU never applies the KernelSU-side SUSFS
+  # patch that hunk depends on). Pending a fresh on-device confirmation
+  # build with that fix in place.
   case "$susfs_ref" in
     gki-android14-5.15) echo "bb8ec39b1eb4c9b49061f96fb25abdb090accdb8" ;;
     *)
