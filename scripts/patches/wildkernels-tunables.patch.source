@@ -1,0 +1,20 @@
+Vendored unmodified from WildKernels/kernel_patches, commit 70c394f16d82b0f85a4f07617630d82dde6d203c
+  common/reduce_cache_pressure.patch           -> wildkernels-reduce-cache-pressure.patch
+  common/f2fs_reduce_congestion.patch          -> wildkernels-f2fs-reduce-congestion.patch
+  common/avoid_extra_s2idle_wake_attempts.patch -> wildkernels-avoid-s2idle-wake-attempts.patch
+  common/reduce_pci_pme_wakeups.patch          -> wildkernels-reduce-pci-pme-wakeups.patch
+  common/minimise_wakeup_time.patch            -> wildkernels-minimise-alarmtimer-wakeup.patch
+  common/silence_system_logspam.patch          -> wildkernels-silence-system-logspam.patch
+
+Each is a small, independent, well-attributed upstream/community patch
+(originally from Tyler Nijmeh, Park Ju Hyung, Sultan Alsawaf, Arjan van
+de Ven, xNombre/Andrzej Perczak, and atndko/Wahid Khan respectively);
+none touch an ABI-frozen struct, so applied unconditionally regardless
+of root solution. Verified to apply cleanly, in this order, against
+this kernel's pinned crDroid source with no .rej files.
+
+Not vendored from the same batch (checked, not included):
+  - clear_page_16bytes_align.patch: this kernel already has the
+    .p2align 4 it adds; would be a silent no-op if forced through.
+  - reduce_freeze_timeout.patch: hunk fails against this tree's
+    process-freezer code; needs its own investigation before adopting.

@@ -584,3 +584,57 @@ apply_bbr3_backport() {
   }
   echo "[+] Applied BBRv3 + TCP PLB backport."
 }
+
+# Six small, independent, well-attributed community tunables (vendored from
+# WildKernels/kernel_patches -- see wildkernels-tunables.patch.source for
+# where each one comes from and what was checked before adopting it). None
+# touch an ABI-frozen struct, so applied unconditionally like the rkbkosp
+# backports above.
+apply_wildkernels_tunables() {
+  local patch_dir="$1"
+  local patch_file
+
+  for patch_file in \
+    wildkernels-reduce-cache-pressure.patch \
+    wildkernels-f2fs-reduce-congestion.patch \
+    wildkernels-avoid-s2idle-wake-attempts.patch \
+    wildkernels-reduce-pci-pme-wakeups.patch \
+    wildkernels-minimise-alarmtimer-wakeup.patch \
+    wildkernels-silence-system-logspam.patch \
+  ; do
+    test -f "${patch_dir}/${patch_file}" || {
+      echo "::error::Tunable patch ${patch_file} is missing from ${patch_dir}."
+      exit 1
+    }
+    patch -p1 --forward --no-backup-if-mismatch < "${patch_dir}/${patch_file}" || {
+      echo "::error::Tunable patch ${patch_file} did not apply to this kernel source."
+      exit 1
+    }
+  done
+
+  grep -Fq 'int sysctl_vfs_cache_pressure __read_mostly = 50;' fs/dcache.c || {
+    echo "::error::reduce-cache-pressure tunable is not present in fs/dcache.c after patching."
+    exit 1
+  }
+  grep -Fq '#define	DEFAULT_IO_TIMEOUT	(msecs_to_jiffies(6))' fs/f2fs/f2fs.h || {
+    echo "::error::f2fs-reduce-congestion tunable is not present in fs/f2fs/f2fs.h after patching."
+    exit 1
+  }
+  grep -Fq 'atomic_inc_return_relaxed(&pm_abort_suspend) == 1' drivers/base/power/wakeup.c || {
+    echo "::error::avoid-s2idle-wake-attempts tunable is not present in drivers/base/power/wakeup.c after patching."
+    exit 1
+  }
+  grep -Fq '#define PME_TIMEOUT 4000' drivers/pci/pci.c || {
+    echo "::error::reduce-pci-pme-wakeups tunable is not present in drivers/pci/pci.c after patching."
+    exit 1
+  }
+  grep -Fq 'pm_wakeup_event(dev, ktime_to_ms(min) + 1);' kernel/time/alarmtimer.c || {
+    echo "::error::minimise-alarmtimer-wakeup tunable is not present in kernel/time/alarmtimer.c after patching."
+    exit 1
+  }
+  grep -Fq 'strstr(line, "healthd")' kernel/printk/printk.c || {
+    echo "::error::silence-system-logspam tunable is not present in kernel/printk/printk.c after patching."
+    exit 1
+  }
+  echo "[+] Applied WildKernels tunables (cache pressure, F2FS congestion, s2idle wake, PCI PME, alarmtimer wakeup, logspam)."
+}

@@ -201,6 +201,7 @@ if [[ "$KSU_TYPE" == *nomount* ]]; then
 fi
 
 apply_rkbkosp_backports "${SCRIPT_DIR}/patches"
+apply_wildkernels_tunables "${SCRIPT_DIR}/patches"
 
 if [[ "${TCP_BBR3:-0}" == 1 ]]; then
   apply_bbr3_backport "${SCRIPT_DIR}/patches"
