@@ -91,6 +91,33 @@ apply_susfs_super_fix() {
   return 1
 }
 
+apply_susfs_stat_fix() {
+  local reject="./fs/stat.c.rej"
+
+  # This hunk wires vfs_statx() to the KernelSU-side sucompat redirect
+  # (ksu_handle_stat / ksu_su_compat_enabled / __ksu_is_allow_uid_for_current).
+  # Those symbols are only defined by 10_enable_susfs_for_ksu.patch, and
+  # apply_susfs_full() explicitly never applies that patch to a FinaSU tree
+  # (FinaSU carries its own KernelSU-side SUSFS integration and its own
+  # syscall-redirect hook -- confirmed on-device as "SUSFS Inline Syscall
+  # Redirect"). So on a FinaSU build this hunk can only reference functions
+  # nothing defines; it must be dropped, not reconstructed. Dropping it
+  # leaves fs/stat.c's stock vfs_statx(), which is exactly what FinaSU
+  # needs, since statx already goes through FinaSU's own hook layer.
+  if [[ "$KSU_TYPE" != FinaSU* ]]; then
+    echo "[-] fs/stat.c.rej needs the KernelSU sucompat redirect, but KSU_TYPE=$KSU_TYPE is not FinaSU; refusing to silently discard it."
+    return 1
+  fi
+
+  if ! grep -q 'ksu_su_compat_enabled\|ksu_handle_stat' "$reject"; then
+    echo "[-] fs/stat.c.rej does not match the known FinaSU-irrelevant sucompat hunk; refusing to discard it."
+    return 1
+  fi
+
+  echo "[+] Discarding fs/stat.c.rej: it wires the KernelSU sucompat stat redirect, which FinaSU doesn't provide and doesn't need."
+  return 0
+}
+
 resolve_known_susfs_rejects() {
   local reject
   local unknown=0
@@ -109,6 +136,9 @@ resolve_known_susfs_rejects() {
         ;;
       ./fs/super.c.rej)
         grep -q 'susfs_def.h' "$reject" && apply_susfs_super_fix || unknown=1
+        ;;
+      ./fs/stat.c.rej)
+        apply_susfs_stat_fix || unknown=1
         ;;
       *)
         unknown=1
