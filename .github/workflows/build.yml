@@ -82,13 +82,13 @@ on:
           - Full build (artifact only)
           - Full build and publish release
       susfs_logging:
-        description: SUSFS builds only; keep the SUSFS kernel log (default) or disable it to avoid log writes
+        description: SUSFS builds only; disable the SUSFS kernel log (default) or keep it for debugging
         required: true
         type: choice
-        default: Keep SUSFS logging (default)
+        default: Disable SUSFS logging (default)
         options:
-          - Keep SUSFS logging (default)
-          - Disable SUSFS logging
+          - Disable SUSFS logging (default)
+          - Keep SUSFS logging
       tcp_congestion:
         description: Default TCP congestion control; keep the stock one (default) or build BBR in as the default (experimental)
         required: true

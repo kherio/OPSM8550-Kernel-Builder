@@ -20,7 +20,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${GITHUB_STEP_SUMMARY:?}"
 
 INPUT_KERNEL_BRANCH="${INPUT_KERNEL_BRANCH:-}"
-INPUT_SUSFS_LOGGING="${INPUT_SUSFS_LOGGING:-Keep SUSFS logging (default)}"
+INPUT_SUSFS_LOGGING="${INPUT_SUSFS_LOGGING:-Disable SUSFS logging (default)}"
 INPUT_TCP_CONGESTION="${INPUT_TCP_CONGESTION:-Keep stock TCP congestion control (default)}"
 INPUT_LAZY_RCU="${INPUT_LAZY_RCU:-Enable Lazy RCU (experimental)}"
 INPUT_WQ_POWER_EFFICIENT="${INPUT_WQ_POWER_EFFICIENT:-Make workqueues power-efficient by default (experimental)}"
@@ -116,8 +116,8 @@ case "$INPUT_WIFI_DRIVER" in
 esac
 
 case "$INPUT_SUSFS_LOGGING" in
-  "Keep SUSFS logging (default)") SUSFS_LOGGING=1 ;;
-  "Disable SUSFS logging") SUSFS_LOGGING=0 ;;
+  "Disable SUSFS logging (default)") SUSFS_LOGGING=0 ;;
+  "Keep SUSFS logging") SUSFS_LOGGING=1 ;;
   *)
     echo "::error::Unknown SUSFS logging mode: $INPUT_SUSFS_LOGGING"
     exit 1
