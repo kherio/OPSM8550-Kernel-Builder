@@ -199,9 +199,7 @@ su_session_compatible_susfs_commit() {
   # Keep every kernel branch pinned to a SUSFS v2.3.0 revision whose KernelSU
   # patch matches the su-session fd ABI in the pinned SukiSU Ultra and BakaSU
   # drivers. Newer patches require preinit and external SELinux hooks that
-  # these driver revisions do not export. FinaSU uses the same pins: it carries
-  # its own SUSFS layer and does not provide the susfs_security_* hooks (or the
-  # SUSFS_LOGI_RL stubs) that the newest upstream branch heads expect.
+  # these driver revisions do not export.
   # Updated through 2026-09-15: includes the enabled-features NULL-deref fix,
   # corrected CTIME spoof bit, and super.c declaration compatibility fix.
   # Later upstream revisions change the KernelSU patch and need a new adapter.
@@ -213,6 +211,23 @@ su_session_compatible_susfs_commit() {
     gki-android14-6.1) echo "2e9f720d3af25e2c6678633cc5be82edae9708b3" ;;
     *)
       echo "::error::No su-session-compatible SUSFS commit is pinned for $susfs_ref" >&2
+      return 1
+      ;;
+  esac
+}
+
+finasu_compatible_susfs_commit() {
+  local susfs_ref="$1"
+
+  # FinaSU carries its own SUSFS layer and tracks its own master continuously,
+  # so its pin is independent of su_session_compatible_susfs_commit() above
+  # (which stays frozen for SukiSU Ultra/BakaSU). Verified on-device 2026-12-12
+  # (OnePlus 11, FinaSU + SUSFS + NoMount): booted, manager shows "Funcionando",
+  # hook type "SUSFS Inline Syscall Redirect", SUSFS v2.4.0 Built-In.
+  case "$susfs_ref" in
+    gki-android14-5.15) echo "bb8ec39b1eb4c9b49061f96fb25abdb090accdb8" ;;
+    *)
+      echo "::error::No FinaSU-verified SUSFS commit is pinned for $susfs_ref" >&2
       return 1
       ;;
   esac
