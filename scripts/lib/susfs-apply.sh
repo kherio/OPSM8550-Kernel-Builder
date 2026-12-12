@@ -93,6 +93,7 @@ apply_susfs_super_fix() {
 
 apply_susfs_stat_fix() {
   local reject="./fs/stat.c.rej"
+  local file="fs/stat.c"
 
   # This hunk wires vfs_statx() to the KernelSU-side sucompat redirect
   # (ksu_handle_stat / ksu_su_compat_enabled / __ksu_is_allow_uid_for_current).
@@ -111,6 +112,25 @@ apply_susfs_stat_fix() {
 
   if ! grep -q 'ksu_su_compat_enabled\|ksu_handle_stat' "$reject"; then
     echo "[-] fs/stat.c.rej does not match the known FinaSU-irrelevant sucompat hunk; refusing to discard it."
+    return 1
+  fi
+
+  # An earlier hunk in the same susfs patch already declares
+  # `struct filename *fname = NULL;` in vfs_statx() for the dropped hunk to
+  # use. With that hunk gone, the declaration is dead and -Werror=unused-
+  # variable fails the build (seen as `fs/stat.c:274:19: error: unused
+  # variable 'fname'`), so mark it __maybe_unused instead of leaving it.
+  if grep -qE '^\s*struct filename \*fname __maybe_unused = NULL;' "$file"; then
+    : # already annotated (idempotent re-run)
+  elif grep -qE '^\s*struct filename \*fname = NULL;' "$file"; then
+    sed -i -E '0,/^([[:space:]]*)struct filename \*fname = NULL;/{s//\1struct filename *fname __maybe_unused = NULL;/}' "$file"
+    if ! grep -qE '^\s*struct filename \*fname __maybe_unused = NULL;' "$file"; then
+      echo "[-] Tried to annotate the orphaned 'fname' declaration in $file but the edit didn't take; refusing to guess further."
+      return 1
+    fi
+    echo "[+] Marked the now-orphaned 'fname' declaration in $file as __maybe_unused."
+  else
+    echo "[-] Expected a 'struct filename *fname = NULL;' declaration in $file to silence after dropping the hunk, but didn't find one; refusing to guess."
     return 1
   fi
 
