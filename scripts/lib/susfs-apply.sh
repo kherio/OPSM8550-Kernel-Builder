@@ -467,6 +467,30 @@ patch_susfs_finasu_unused_helpers() {
   echo "[+] FinaSU: marked SUSFS credential helpers __maybe_unused."
 }
 
+# fs/susfs.c calls SUSFS_LOGI_RL() unconditionally, but this susfs_def.h only
+# defines it inside the CONFIG_KSU_SUSFS_ENABLE_LOG branch -- there's no no-op
+# fallback for the logging-disabled build (unlike plain SUSFS_LOGI/SUSFS_LOGE,
+# which do have one), so disabling SUSFS logging fails with "call to
+# undeclared function 'SUSFS_LOGI_RL'". The #ifndef guard makes this a no-op
+# whenever the real macro is already defined (logging enabled, or a future
+# susfs_def.h that fixes this), so it's safe to always append.
+patch_susfs_logi_rl_fallback() {
+  local file="include/linux/susfs_def.h"
+  local marker='/* opsm8550-kernel-builder: SUSFS_LOGI_RL fallback */'
+
+  [[ -f "$file" ]] || return 0
+  grep -qF "$marker" "$file" && return 0
+
+  {
+    echo ""
+    echo "$marker"
+    echo "#ifndef SUSFS_LOGI_RL"
+    echo "#define SUSFS_LOGI_RL(fmt, ...) do {} while (0)"
+    echo "#endif"
+  } >> "$file"
+  echo "[+] Added a no-op SUSFS_LOGI_RL fallback to $file (missing when CONFIG_KSU_SUSFS_ENABLE_LOG is off)."
+}
+
 apply_susfs_full() {
   local susfs_ref="$1"
   local susfs_commit="$2"
@@ -539,6 +563,8 @@ apply_susfs_full() {
     find include/linux -maxdepth 1 -type f -name 'susfs*' -print || true
     exit 1
   }
+
+  patch_susfs_logi_rl_fallback
 
   [[ "$KSU_TYPE" == FinaSU* ]] || test -f "${ksu_kernel_dir}/include/linux/susfs_def.h" || {
     echo "::error::susfs_def.h was not copied into ${ksu_kernel_dir}/include/linux from $susfs_ref"
