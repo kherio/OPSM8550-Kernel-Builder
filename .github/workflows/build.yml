@@ -90,13 +90,14 @@ on:
           - Disable SUSFS logging (default)
           - Keep SUSFS logging
       tcp_congestion:
-        description: Default TCP congestion control; keep the stock one (default) or build BBR in as the default (experimental)
+        description: Default TCP congestion control; keep the stock one (default), build BBR in as the default (experimental), or backport and build in BBRv3 + TCP PLB as the default (experimental)
         required: true
         type: choice
         default: Keep stock TCP congestion control (default)
         options:
           - Keep stock TCP congestion control (default)
           - Enable BBR as default (experimental)
+          - Enable BBRv3 as default (experimental)
       lazy_rcu:
         description: Batches non-urgent RCU callbacks to let the CPU idle longer; off by default
         required: true

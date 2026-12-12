@@ -48,6 +48,7 @@ DROIDSPACES_CONFIG_DIR="${SCRIPT_DIR}/configs"
 : "${BUILD_MODE:?}"
 : "${SUSFS_LOGGING:=1}"
 : "${TCP_BBR:=0}"
+: "${TCP_BBR3:=0}"
 : "${LAZY_RCU:=0}"
 : "${WQ_POWER_EFFICIENT:=0}"
 : "${KFENCE_OFF:=0}"
@@ -201,6 +202,10 @@ fi
 
 apply_rkbkosp_backports "${SCRIPT_DIR}/patches"
 
+if [[ "${TCP_BBR3:-0}" == 1 ]]; then
+  apply_bbr3_backport "${SCRIPT_DIR}/patches"
+fi
+
 if [[ "$ROOT_HIDING_FIXES" == 1 ]]; then
   apply_root_hiding_fixes "${SCRIPT_DIR}/patches"
 fi
@@ -236,6 +241,16 @@ if [[ "$TCP_BBR" == 1 ]]; then
   grep -Fqx 'CONFIG_DEFAULT_TCP_CONG="bbr"' out/.config || {
     echo "::error::TCP BBR was requested but CONFIG_DEFAULT_TCP_CONG is not \"bbr\" in the final .config."
     grep -E 'CONFIG_DEFAULT_(TCP_CONG|BBR|CUBIC|RENO)|CONFIG_TCP_CONG' out/.config || true
+    exit 1
+  }
+fi
+
+if [[ "$TCP_BBR3" == 1 ]]; then
+  require_config_enabled out/.config CONFIG_TCP_CONG_BBR3
+  require_config_enabled out/.config CONFIG_NET_SCH_FQ
+  grep -Fqx 'CONFIG_DEFAULT_TCP_CONG="bbr3"' out/.config || {
+    echo "::error::TCP BBRv3 was requested but CONFIG_DEFAULT_TCP_CONG is not \"bbr3\" in the final .config."
+    grep -E 'CONFIG_DEFAULT_(TCP_CONG|BBR3?|CUBIC|RENO)|CONFIG_TCP_CONG' out/.config || true
     exit 1
   }
 fi

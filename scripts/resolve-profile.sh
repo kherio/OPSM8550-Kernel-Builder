@@ -44,8 +44,9 @@ case "$INPUT_ROOT_HIDING_FIXES" in
 esac
 
 case "$INPUT_TCP_CONGESTION" in
-  "Keep stock TCP congestion control (default)") TCP_BBR=0 ;;
-  "Enable BBR as default (experimental)") TCP_BBR=1 ;;
+  "Keep stock TCP congestion control (default)") TCP_BBR=0; TCP_BBR3=0 ;;
+  "Enable BBR as default (experimental)") TCP_BBR=1; TCP_BBR3=0 ;;
+  "Enable BBRv3 as default (experimental)") TCP_BBR=0; TCP_BBR3=1 ;;
   *)
     echo "::error::Unknown TCP congestion mode: $INPUT_TCP_CONGESTION"
     exit 1
@@ -338,6 +339,7 @@ esac
   echo "KERNEL_MAKE_FLAGS=$KERNEL_MAKE_FLAGS"
   echo "SUSFS_LOGGING=$SUSFS_LOGGING"
   echo "TCP_BBR=$TCP_BBR"
+  echo "TCP_BBR3=$TCP_BBR3"
   echo "LAZY_RCU=$LAZY_RCU"
   echo "WQ_POWER_EFFICIENT=$WQ_POWER_EFFICIENT"
   echo "KFENCE_OFF=$KFENCE_OFF"
@@ -429,6 +431,7 @@ esac
   echo "- Root solution: $KSU_TYPE"
   echo "- SUSFS logging: $SUSFS_LOGGING"
   echo "- TCP BBR default: $TCP_BBR"
+  echo "- TCP BBRv3 default: $TCP_BBR3"
   echo "- Lazy RCU: $LAZY_RCU"
   echo "- Power-efficient workqueues: $WQ_POWER_EFFICIENT"
   echo "- KFENCE sampling disabled: $KFENCE_OFF"

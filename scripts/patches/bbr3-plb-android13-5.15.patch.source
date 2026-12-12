@@ -1,0 +1,13 @@
+Vendored from WildKernels/kernel_patches, with one local context fix.
+commit 70c394f16d82b0f85a4f07617630d82dde6d203c
+path   common/bbrv3/0001-net-tcp-backport-BBRv3-to-android13-5.15.patch
+original author fatalcoder524 <11532648+fatalcoder524@users.noreply.github.com>
+
+Local change: this kernel's net/ipv4/sysctl_net_ipv4.c has an extra
+`static int tcp_min_rcvbuf = 4096;` declaration (plus surrounding blank
+lines) between fib_multipath_hash_fields_all_mask and the `/* obsolete */`
+comment that the upstream android13-5.15 patch doesn't know about, which
+rejected hunk #2 of that file. Widened that hunk's context to include the
+extra declaration unchanged; no other hunk needed any change (everything
+else applied with ordinary line-number offset, same android14-5.15 vs.
+android13-5.15 drift seen elsewhere in this pipeline).

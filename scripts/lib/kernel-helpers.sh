@@ -287,6 +287,17 @@ apply_tcp_bbr_config() {
   disable_config_values "$config_file" CONFIG_DEFAULT_CUBIC CONFIG_DEFAULT_RENO
 }
 
+# Same, but for the backported BBRv3 + TCP PLB (bbr3-plb-android13-5.15.patch,
+# applied earlier by apply_bbr3_backport()). BBRv3 paces internally too, so fq
+# stays available the same way plain BBR leaves it.
+apply_tcp_bbr3_config() {
+  local config_file="$1"
+
+  [[ "${TCP_BBR3:-0}" == 1 ]] || return 0
+  enable_config_values "$config_file" CONFIG_TCP_CONG_ADVANCED CONFIG_TCP_CONG_BBR3 CONFIG_NET_SCH_FQ CONFIG_DEFAULT_BBR3
+  disable_config_values "$config_file" CONFIG_DEFAULT_CUBIC CONFIG_DEFAULT_RENO
+}
+
 # Batches non-urgent RCU callbacks and flushes them after a delay, memory
 # pressure, or a long enough backlog, instead of invoking them right away.
 # Lets the CPU stay idle longer between kernel housekeeping wake-ups. Needs
@@ -407,6 +418,7 @@ apply_variant_configs() {
   apply_thin_lto_config "$config_file"
   apply_mglru_config "$config_file"
   apply_tcp_bbr_config "$config_file"
+  apply_tcp_bbr3_config "$config_file"
   apply_lazy_rcu_config "$config_file"
   apply_wq_power_efficient_config "$config_file"
   apply_kfence_off_config "$config_file"
@@ -539,4 +551,36 @@ apply_rkbkosp_backports() {
     exit 1
   }
   echo "[+] Applied rkbkosp backports (pipe EPOLLET wakeup, psi state mask, readahead EOF)."
+}
+
+# Backports BBRv3 + TCP PLB (vendored from WildKernels/kernel_patches, with
+# one local context fix -- see bbr3-plb-android13-5.15.patch.source). Only
+# called when TCP_BBR3=1, since it touches a dozen core TCP files and there's
+# no reason to pay that risk on a build that isn't asking for it.
+apply_bbr3_backport() {
+  local patch_dir="$1"
+  local patch_file="bbr3-plb-android13-5.15.patch"
+
+  test -f "${patch_dir}/${patch_file}" || {
+    echo "::error::BBRv3 backport patch ${patch_file} is missing from ${patch_dir}."
+    exit 1
+  }
+  patch -p1 --forward --no-backup-if-mismatch < "${patch_dir}/${patch_file}" || {
+    echo "::error::BBRv3 backport patch did not apply to this kernel source."
+    exit 1
+  }
+
+  grep -Fq 'config TCP_CONG_BBR3' net/ipv4/Kconfig || {
+    echo "::error::CONFIG_TCP_CONG_BBR3 is not present in net/ipv4/Kconfig after patching."
+    exit 1
+  }
+  test -f net/ipv4/tcp_bbr3.c || {
+    echo "::error::net/ipv4/tcp_bbr3.c is missing after patching."
+    exit 1
+  }
+  test -f net/ipv4/tcp_plb.c || {
+    echo "::error::net/ipv4/tcp_plb.c is missing after patching."
+    exit 1
+  }
+  echo "[+] Applied BBRv3 + TCP PLB backport."
 }
