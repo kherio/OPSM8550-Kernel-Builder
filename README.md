@@ -439,6 +439,82 @@ ip link add vcan0 type vcan && ip link set vcan0 up   # CAN stack
 - The NetHunter app is old; the Kali chroot and Droidspaces are the more reliable paths on recent Android.
 - Always keep a stock `boot` image available when flashing.
 
+## Community patches from WildKernels/kernel_patches
+
+Beyond the root-hiding fixes above, four further additions were evaluated and
+vendored into `scripts/patches/` from
+[`WildKernels/kernel_patches`](https://github.com/WildKernels/kernel_patches):
+two unconditional batches and two feature-gated fixes. None are exposed as a
+workflow input — they apply automatically wherever their conditions below are
+met.
+
+### Battery/wakeup tunables batch (unconditional)
+
+Applied by `apply_wildkernels_tunables()` in `scripts/lib/kernel-helpers.sh`,
+right after the rkbkosp backports in `compile-kernel.sh`. All six are
+independent, don't touch an ABI-frozen struct, and were verified to apply
+cleanly against the pinned kernel source:
+
+| Patch | Author | Effect |
+| --- | --- | --- |
+| `wildkernels-reduce-cache-pressure.patch` | Tyler Nijmeh | Lowers VFS cache pressure so dentry/inode caches are reclaimed less aggressively |
+| `wildkernels-f2fs-reduce-congestion.patch` | Park Ju Hyung | Reduces F2FS's congestion timeout |
+| `wildkernels-avoid-s2idle-wake-attempts.patch` | Sultan Alsawaf | Skips redundant s2idle wake attempts |
+| `wildkernels-reduce-pci-pme-wakeups.patch` | Arjan van de Ven | Relaxes PCI PME wakeup polling |
+| `wildkernels-minimise-alarmtimer-wakeup.patch` | Andrzej Perczak | Minimizes alarmtimer wakeup slack |
+| `wildkernels-silence-system-logspam.patch` | atndko | Silences noisy healthd/logd/dashd log spam |
+
+Left out of this batch: `clear_page_16bytes_align.patch` (already present in
+this kernel) and `reduce_freeze_timeout.patch` (fails to apply here, needs its
+own look).
+
+### CPU/scheduler/storage efficiency batch (unconditional)
+
+Applied by `apply_wildkernels_perf_batch()`, right after the tunables batch
+above. Same unconditional, non-feature-gated treatment:
+
+| Patch | Effect |
+| --- | --- |
+| `wildkernels-int-sqrt.patch` | Rewrites the kernel's integer square root for roughly 3x faster execution |
+| `wildkernels-memcpy-prefetch.patch` | Adds a cache-line prefetch hint to arm64 `memcpy`/`memmove` |
+| `wildkernels-cpu-scan-order.patch` | Upstream-mainline fix to the scheduler's idle-CPU scan order |
+| `wildkernels-f2fs-fsync-blocks.patch` | Raises F2FS's minimum fsync block threshold |
+| `wildkernels-silence-irq-logspam.patch` | Rate-limits a noisy IRQ-affinity-failure log line |
+| `wildkernels-disable-cache-hot-buddy.patch` | Disables the scheduler's `CACHE_HOT_BUDDY` feature — a scheduling trade-off, not a bug fix: it assumes task migration within a shared-cache cluster (true on this SoC) doesn't lose locality. Reversible at runtime without a rebuild via `/sys/kernel/debug/sched_features` |
+| `wildkernels-f2fs-gc-sleep-time.patch` | Shortens F2FS's garbage-collector thread sleep time, making GC more responsive |
+| `wildkernels-memcmp-optimized.patch` | Arm/Wilco Dijkstra's rewritten arm64 `memcmp`. Hand-rebuilt against this kernel's own `SYM_FUNC_START_WEAK_PI` macro convention, since the upstream patch assumes a newer, incompatible `__pi_memcmp`-based convention. Verified by cross-assembling the rebuilt file for aarch64 and reading its full disassembly, but not functionally executed on real hardware — see `wildkernels-perf-batch.patch.source` for exactly what was and wasn't checked |
+
+### Feature-gated fixes
+
+Unlike the two batches above, these only apply when their related feature is
+already selected, since neither is a generic tunable:
+
+| Patch | Gate | Effect |
+| --- | --- | --- |
+| `droidspaces-ghost-task-midas.patch` | `droidspaces` enabled | Works around OnePlus/Oppo's own `oplus_bsp_midas` kernel security module getting a NULL task when it looks up a Droidspaces container process. Applied in `scripts/lib/droidspaces-setup.sh` right after the Droidspaces kABI patch. The actual midas interaction can only be exercised on a real device running Droidspaces |
+| `susfs-hide-adb-jdwp-sockets.patch` | Any SUSFS root preset | Hides the `adbd`/`jdwp-control` unix sockets from apps. Applied in `scripts/lib/susfs-apply.sh` right after `apply_susfs_full`, with its own guard checks since `fs/susfs.c`/`susfs_def.h` only exist once the real SUSFS source is fetched |
+
+Deliberately left out, with the reason evaluated:
+
+- `guard_user_ns_for_non_root.patch` (same Droidspaces batch as the ghost-task
+  fix) — restricts unprivileged user-namespace creation device-wide, not just
+  for Droidspaces; too broad a security-policy call to make unilaterally.
+- `force_tcp_nodelay.patch` — unconditionally overwrites every TCP
+  `setsockopt()` call's option name to `TCP_NODELAY`, silently breaking any app
+  that tries to set a different TCP socket option.
+- `optimized_mem_operations.patch` — a no-op here: this kernel's arm64 already
+  defines its own `memcpy`/`memset`/`memmove`, so the generic `lib/string.c`
+  fallback this patch touches is never compiled in.
+- `file_struct_8bytes_align.patch` — changes `struct file`'s alignment from 4
+  to 8 bytes; flagged as a potential kABI risk (same class of concern as the
+  Droidspaces `sysvipc` kABI work) and not pursued further.
+- `increase_sk_mem_packets.patch` and `increase_ext4_default_commit_age.patch`
+  — a dubious RAM-vs-throughput trade-off, and irrelevant since this device's
+  userdata partition is F2FS, not ext4.
+- A handful of anti-root-detection/config-hiding patches, a charging-current
+  device-tree patch, and opt-in `scaling_min_freq_limit` sysfs patches that
+  need a companion manager app to be useful — all out of scope for this batch.
+
 ## Quick start
 
 1. Open `Actions` -> `Build OnePlus Kernel` -> `Run workflow`.
