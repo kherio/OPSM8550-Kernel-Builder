@@ -1,0 +1,56 @@
+# WildKernels power/wakeup batch
+
+Two patches from WildKernels/kernel_patches (common/), both unconditional,
+both deliberate trade-offs rather than free efficiency wins -- added after
+explicit confirmation, same treatment as `disable_cache_hot_buddy` in the
+earlier perf batch.
+
+## wildkernels-reduce-freeze-timeout.patch
+
+Source: common/reduce_freeze_timeout.patch (Sultan Alsawaf).
+
+Upstream reduces `freeze_timeout_msecs` from 20s to 1s and blocks the sysfs
+knob (`/sys/power/pm_freeze_timeout`) from changing it. This kernel's vendor
+tree had already lowered the default from the mainline 20s to 5s, so the
+hunk against `kernel/power/process.c` needed re-targeting (5s -> 1s instead
+of 20s -> 1s); the `kernel/power/main.c` hunk (blocking the sysfs store)
+applied unchanged at an offset. Rationale (Sultan's own, still holds): on
+Android, freezing userspace for suspend normally takes well under 100ms: if
+it's still unfrozen after 1s, the remaining tasks are deadlocked waiting on
+something already frozen, not just slow, so there's no point waiting longer
+and burning power on a doomed suspend attempt.
+
+Trade-off: a process that is legitimately slow to freeze (not deadlocked,
+just slow) now aborts the suspend attempt sooner instead of being given more
+time. Decided acceptable given the device's own suspend-failure rate (checked
+on-device via `dumpsys batterystats | grep FailedSuspendDelay`) was already
+very low before this patch.
+
+## wildkernels-timeout-wakelocks.patch
+
+Source: common/add_timeout_wakelocks_globally.patch (Panchajanya1999 /
+Forenche). Applies unchanged -- no offset, no conflict.
+
+Changes the legacy `/sys/power/wake_lock` sysfs interface
+(`kernel/power/wakelock.c`, `CONFIG_PM_WAKELOCKS=y` -- confirmed enabled in
+this kernel's defconfig) so a wakelock acquired through it with no explicit
+timeout gets a self-expiring 500ms wakeup event instead of an indefinite
+`__pm_stay_awake()`. Fixes a known class of vendor-driver bugs where a
+wakelock acquired through this legacy path (the documented case is Qualcomm
+soundwire's `tx_swr_ctrl`, with wired/Bluetooth earphones connected) never
+gets released due to a missed/raced unlock call, and stays held forever,
+draining the battery.
+
+Trade-off: any legitimate use of this legacy interface that depends on
+staying awake longer than 500ms without the holder renewing it would now be
+cut short instead of held indefinitely. In practice this path is used for
+short, interrupt-driven hold/release cycles (acquire on IRQ, release on
+completion), so a legitimate hold finishing within 500ms is unaffected; only
+the stuck-forever case changes behavior, and only for the better.
+
+Both verified: dry-run + real-apply against a fresh clone of the pinned
+kernel source, `patch -p1` at zero offset/fuzz for wildkernels-timeout-
+wakelocks.patch and the main.c hunk of wildkernels-reduce-freeze-timeout.patch,
+re-targeted-but-equivalent for its process.c hunk (hand-edited then re-diffed
+with `git diff`, then re-applied against a second fresh clone to confirm the
+regenerated diff itself applies cleanly start to finish).

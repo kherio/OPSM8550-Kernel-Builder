@@ -1,0 +1,27 @@
+diff --git a/kernel/power/main.c b/kernel/power/main.c
+index b6219c8f6..95da46c14 100644
+--- a/kernel/power/main.c
++++ b/kernel/power/main.c
+@@ -875,6 +875,9 @@ static ssize_t pm_freeze_timeout_store(struct kobject *kobj,
+ {
+ 	unsigned long val;
+ 
++	/* Don't let anything in Android change the freeze timeout */
++	return n;
++
+ 	if (kstrtoul(buf, 10, &val))
+ 		return -EINVAL;
+ 
+diff --git a/kernel/power/process.c b/kernel/power/process.c
+index ce71c6644..d2f06f0ba 100644
+--- a/kernel/power/process.c
++++ b/kernel/power/process.c
+@@ -28,7 +28,7 @@
+ /*
+  * Timeout for stopping processes
+  */
+-unsigned int __read_mostly freeze_timeout_msecs = 5 * MSEC_PER_SEC;
++unsigned int __read_mostly freeze_timeout_msecs = MSEC_PER_SEC;
+ 
+ static int try_to_freeze_tasks(bool user_only)
+ {

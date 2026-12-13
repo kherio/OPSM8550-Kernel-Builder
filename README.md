@@ -484,6 +484,23 @@ above. Same unconditional, non-feature-gated treatment:
 | `wildkernels-f2fs-gc-sleep-time.patch` | Shortens F2FS's garbage-collector thread sleep time, making GC more responsive |
 | `wildkernels-memcmp-optimized.patch` | Arm/Wilco Dijkstra's rewritten arm64 `memcmp`. Hand-rebuilt against this kernel's own `SYM_FUNC_START_WEAK_PI` macro convention, since the upstream patch assumes a newer, incompatible `__pi_memcmp`-based convention. Verified by cross-assembling the rebuilt file for aarch64 and reading its full disassembly, but not functionally executed on real hardware — see `wildkernels-perf-batch.patch.source` for exactly what was and wasn't checked |
 
+### Power/suspend behavior batch (unconditional, deliberate trade-offs)
+
+Applied by `apply_wildkernels_power_batch()`, right after the perf batch
+above. Unlike the two batches above, both patches here are explicit
+behavioral trade-offs rather than free efficiency wins, and were only added
+after confirming the trade-off was acceptable:
+
+| Patch | Effect | Trade-off |
+| --- | --- | --- |
+| `wildkernels-reduce-freeze-timeout.patch` | Cuts the time the kernel waits for userspace to freeze during suspend from this kernel's own 5s down to 1s (Sultan Alsawaf's rationale: on Android, freezing normally takes well under 100ms — if it's still not done after 1s, the remaining tasks are deadlocked, not just slow, so waiting longer only burns power on a doomed suspend attempt), and blocks the `/sys/power/pm_freeze_timeout` sysfs knob from changing it back | A process that is legitimately (not deadlocked) slow to freeze now aborts the suspend attempt sooner instead of being given more time |
+| `wildkernels-timeout-wakelocks.patch` | Caps "indefinite" wakelocks acquired through the legacy `/sys/power/wake_lock` interface (`CONFIG_PM_WAKELOCKS=y` on this kernel) at a self-expiring 500ms instead of holding forever — fixes a known class of vendor-driver bugs (documented case: Qualcomm soundwire's `tx_swr_ctrl` with earphones connected) where a missed/raced unlock call leaves the wakelock held forever, draining the battery | Any legitimate use of this legacy interface that depends on staying awake past 500ms without renewing the lock would now be cut short; in practice this path is used for short interrupt-driven hold/release cycles, so this only changes the stuck-forever case |
+
+See `wildkernels-power-batch.patch.source` for the full reasoning, including
+why the upstream `reduce_freeze_timeout.patch` hunk needed re-targeting (this
+kernel's vendor tree had already lowered the default from mainline's 20s to
+5s, not the 20s the patch assumes).
+
 ### Feature-gated fixes
 
 Unlike the two batches above, these only apply when their related feature is

@@ -706,3 +706,40 @@ apply_wildkernels_perf_batch() {
   }
   echo "[+] Applied WildKernels perf batch (int_sqrt, memcpy prefetch, CPU scan order, F2FS fsync/GC, IRQ logspam, cache-hot-buddy, memcmp)."
 }
+
+# Third WildKernels batch: power/suspend behavior, not raw throughput. Both
+# patches are deliberate trade-offs rather than free wins -- see
+# wildkernels-power-batch.patch.source for the reasoning behind each.
+# Applied unconditionally once confirmed, same as the two batches above.
+apply_wildkernels_power_batch() {
+  local patch_dir="$1"
+  local patch_file
+
+  for patch_file in \
+    wildkernels-reduce-freeze-timeout.patch \
+    wildkernels-timeout-wakelocks.patch \
+  ; do
+    test -f "${patch_dir}/${patch_file}" || {
+      echo "::error::Power-batch patch ${patch_file} is missing from ${patch_dir}."
+      exit 1
+    }
+    patch -p1 --forward --no-backup-if-mismatch < "${patch_dir}/${patch_file}" || {
+      echo "::error::Power-batch patch ${patch_file} did not apply to this kernel source."
+      exit 1
+    }
+  done
+
+  grep -Fq 'unsigned int __read_mostly freeze_timeout_msecs = MSEC_PER_SEC;' kernel/power/process.c || {
+    echo "::error::reduce-freeze-timeout change is not present in kernel/power/process.c after patching."
+    exit 1
+  }
+  grep -Fq "Don't let anything in Android change the freeze timeout" kernel/power/main.c || {
+    echo "::error::reduce-freeze-timeout sysfs guard is not present in kernel/power/main.c after patching."
+    exit 1
+  }
+  grep -Fq '__pm_wakeup_event(wl->ws, 500);' kernel/power/wakelock.c || {
+    echo "::error::timeout-wakelocks change is not present in kernel/power/wakelock.c after patching."
+    exit 1
+  }
+  echo "[+] Applied WildKernels power batch (1s freeze timeout, 500ms cap on legacy indefinite wakelocks)."
+}
