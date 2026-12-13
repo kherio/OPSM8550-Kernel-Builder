@@ -638,3 +638,71 @@ apply_wildkernels_tunables() {
   }
   echo "[+] Applied WildKernels tunables (cache pressure, F2FS congestion, s2idle wake, PCI PME, alarmtimer wakeup, logspam)."
 }
+
+# Second WildKernels batch: raw CPU/scheduler/storage efficiency rather than
+# the battery-tunables batch above (see wildkernels-perf-batch.patch.source
+# for per-patch detail and the memcmp rebuild's provenance). Applied
+# unconditionally like the first batch -- none are feature-gated, all are
+# either upstream fixes or independent, reversible-at-runtime tunables.
+apply_wildkernels_perf_batch() {
+  local patch_dir="$1"
+  local patch_file
+
+  for patch_file in \
+    wildkernels-int-sqrt.patch \
+    wildkernels-memcpy-prefetch.patch \
+    wildkernels-cpu-scan-order.patch \
+    wildkernels-f2fs-fsync-blocks.patch \
+    wildkernels-silence-irq-logspam.patch \
+    wildkernels-disable-cache-hot-buddy.patch \
+    wildkernels-f2fs-gc-sleep-time.patch \
+    wildkernels-memcmp-optimized.patch \
+  ; do
+    test -f "${patch_dir}/${patch_file}" || {
+      echo "::error::Perf-batch patch ${patch_file} is missing from ${patch_dir}."
+      exit 1
+    }
+    patch -p1 --forward --no-backup-if-mismatch < "${patch_dir}/${patch_file}" || {
+      echo "::error::Perf-batch patch ${patch_file} did not apply to this kernel source."
+      exit 1
+    }
+  done
+
+  grep -Fq 'register unsigned long tmp;' lib/math/int_sqrt.c || {
+    echo "::error::int-sqrt rewrite is not present in lib/math/int_sqrt.c after patching."
+    exit 1
+  }
+  grep -Fq 'prfm    pldl1strm, [src, #(1*L1_CACHE_BYTES)]' arch/arm64/lib/copy_template.S || {
+    echo "::error::memcpy-prefetch hint is not present in arch/arm64/lib/copy_template.S after patching."
+    exit 1
+  }
+  grep -Fq 'for_each_cpu_wrap(cpu, cpus, target + 1) {' kernel/sched/fair.c || {
+    echo "::error::cpu-scan-order fix is not present in kernel/sched/fair.c after patching."
+    exit 1
+  }
+  grep -Fq '#define DEF_MIN_FSYNC_BLOCKS	20' fs/f2fs/segment.h || {
+    echo "::error::f2fs-fsync-blocks tunable is not present in fs/f2fs/segment.h after patching."
+    exit 1
+  }
+  grep -Fq 'pr_debug_ratelimited("IRQ%u: set affinity failed' kernel/irq/cpuhotplug.c || {
+    echo "::error::silence-irq-logspam fix is not present in kernel/irq/cpuhotplug.c after patching."
+    exit 1
+  }
+  grep -Fq 'SCHED_FEAT(CACHE_HOT_BUDDY, false)' kernel/sched/features.h || {
+    echo "::error::disable-cache-hot-buddy tunable is not present in kernel/sched/features.h after patching."
+    exit 1
+  }
+  grep -Fq 'DEF_GC_THREAD_URGENT_SLEEP_TIME	50' fs/f2fs/gc.h || {
+    echo "::error::f2fs-gc-sleep-time tunable is not present in fs/f2fs/gc.h after patching."
+    exit 1
+  }
+  grep -Fq 'SYM_FUNC_START_WEAK_PI(memcmp)' arch/arm64/lib/memcmp.S || {
+    echo "::error::memcmp-optimized rewrite is not present in arch/arm64/lib/memcmp.S after patching."
+    exit 1
+  }
+  grep -Fq 'umaxp	v0.16b, v0.16b, v0.16b' arch/arm64/lib/memcmp.S || {
+    echo "::error::memcmp-optimized NEON loop is not present in arch/arm64/lib/memcmp.S after patching."
+    exit 1
+  }
+  echo "[+] Applied WildKernels perf batch (int_sqrt, memcpy prefetch, CPU scan order, F2FS fsync/GC, IRQ logspam, cache-hot-buddy, memcmp)."
+}
