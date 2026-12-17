@@ -221,6 +221,7 @@ fi
 if [[ "$DROIDSPACES" == 1 ]]; then
   apply_droidspaces_kabi_patch "${SCRIPT_DIR}/patches"
   apply_droidspaces_ghost_task_fix "${SCRIPT_DIR}/patches"
+  apply_droidspaces_anon_dev_order_fix "${SCRIPT_DIR}/patches"
 fi
 
 # Match the ROM kernel's CONFIG_LOCALVERSION_AUTO result without inheriting the

@@ -509,6 +509,7 @@ already selected, since neither is a generic tunable:
 | Patch | Gate | Effect |
 | --- | --- | --- |
 | `droidspaces-ghost-task-midas.patch` | `droidspaces` enabled | Works around OnePlus/Oppo's own `oplus_bsp_midas` kernel security module getting a NULL task when it looks up a Droidspaces container process. Applied in `scripts/lib/droidspaces-setup.sh` right after the Droidspaces kABI patch. The actual midas interaction can only be exercised on a real device running Droidspaces |
+| `droidspaces-anon-dev-order.patch` | `droidspaces` enabled | Keeps the anonymous device numbers Droidspaces' extra devtmpfs/mqueue instances consume in a separate high range (2048-4095) instead of disturbing the low/boot-time-ordered numbering every other stock Android subsystem expects. Applied right after the ghost-task fix above; same real-device-only caveat |
 | `susfs-hide-adb-jdwp-sockets.patch` | Any SUSFS root preset | Hides the `adbd`/`jdwp-control` unix sockets from apps. Applied in `scripts/lib/susfs-apply.sh` right after `apply_susfs_full`, with its own guard checks since `fs/susfs.c`/`susfs_def.h` only exist once the real SUSFS source is fetched |
 
 Deliberately left out, with the reason evaluated:

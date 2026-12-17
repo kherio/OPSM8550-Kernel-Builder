@@ -86,6 +86,42 @@ apply_droidspaces_ghost_task_fix() {
   echo "[+] Applied Droidspaces ghost-task fix for oplus_bsp_midas."
 }
 
+# Droidspaces spins up extra pseudo-filesystem instances (devtmpfs, mqueue)
+# per container, which consume anonymous device numbers from the same pool
+# every other stock Android subsystem expects to stay low/boot-time-ordered.
+# This keeps Droidspaces' own anon devices in a separate high range
+# (2048-4095) instead of disturbing that stock numbering. Same gating and
+# verification-cannot-replace-a-real-device caveat as the ghost-task fix
+# above: this can only be meaningfully exercised by running a Droidspaces
+# container on-device.
+DROIDSPACES_ANON_DEV_ORDER_PATCH="droidspaces-anon-dev-order.patch"
+
+apply_droidspaces_anon_dev_order_fix() {
+  local patch_dir="$1"
+  local patch_file="${patch_dir}/${DROIDSPACES_ANON_DEV_ORDER_PATCH}"
+
+  [[ "${DROIDSPACES:-0}" == 1 ]] || return 0
+
+  test -f "$patch_file" || {
+    echo "::error::Droidspaces anon-dev-order patch is missing: ${patch_file}"
+    exit 1
+  }
+  patch -p1 --forward --no-backup-if-mismatch < "$patch_file" || {
+    echo "::error::Droidspaces anon-dev-order patch did not apply to this kernel source."
+    exit 1
+  }
+
+  grep -Fq 'FS_ANON_DEV_HIGH' include/linux/fs.h || {
+    echo "::error::FS_ANON_DEV_HIGH is not present in include/linux/fs.h after patching."
+    exit 1
+  }
+  grep -Fq 'get_anon_bdev_high' fs/super.c || {
+    echo "::error::get_anon_bdev_high is not present in fs/super.c after patching."
+    exit 1
+  }
+  echo "[+] Applied Droidspaces anon-dev-order fix (keeps stock pseudo-fs device numbering)."
+}
+
 droidspaces_config_keys() {
   local fragment="${DROIDSPACES_CONFIG_DIR:?}/droidspaces.config"
   [[ -f "$fragment" ]] || {
