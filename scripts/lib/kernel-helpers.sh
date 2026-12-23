@@ -743,3 +743,36 @@ apply_wildkernels_power_batch() {
   }
   echo "[+] Applied WildKernels power batch (1s freeze timeout, 500ms cap on legacy indefinite wakelocks)."
 }
+
+# EXPERIMENTAL, self-authored (not vendored from WildKernels or any other
+# external source). Gives the WALT cpufreq governor a small, asymmetric
+# up/down rate-limit debounce instead of the stock 0us/0us, which was
+# confirmed live via sysfs on a flashed OnePlus 11 (every cluster policy
+# shipped with up_rate_limit_us=0 and down_rate_limit_us=0 -- no rate
+# limiting at all). See experimental-walt-rate-limit.patch.source for the
+# full reasoning and the values chosen. Applied unconditionally, same as
+# the WildKernels batches, but flagged as experimental/unverified-by-others
+# in the README since it has not been field-tested by anyone but us yet.
+apply_experimental_walt_rate_limit() {
+  local patch_dir="$1"
+  local patch_file="experimental-walt-rate-limit.patch"
+
+  test -f "${patch_dir}/${patch_file}" || {
+    echo "::error::${patch_file} is missing from ${patch_dir}."
+    exit 1
+  }
+  patch -p1 --forward --no-backup-if-mismatch < "${patch_dir}/${patch_file}" || {
+    echo "::error::${patch_file} did not apply to this kernel source."
+    exit 1
+  }
+
+  grep -Fq 'tunables->up_rate_limit_us = 4000;' kernel/sched/walt/cpufreq_walt.c || {
+    echo "::error::WALT up_rate_limit_us default is not present in cpufreq_walt.c after patching."
+    exit 1
+  }
+  grep -Fq 'tunables->down_rate_limit_us = 2000;' kernel/sched/walt/cpufreq_walt.c || {
+    echo "::error::WALT down_rate_limit_us default is not present in cpufreq_walt.c after patching."
+    exit 1
+  }
+  echo "[+] Applied experimental WALT rate-limit tuning (up=4000us, down=2000us, was 0/0)."
+}

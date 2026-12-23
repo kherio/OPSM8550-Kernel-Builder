@@ -1,0 +1,69 @@
+# Experimental WALT rate-limit tuning (self-authored, not vendored)
+
+Unlike every other patch in this repo, this one does not come from
+WildKernels, rkbkosp, or any other third-party source. It was designed and
+written in-house, from live data pulled off a flashed OnePlus 11, at the
+user's explicit request to experiment further on battery after the usual
+WildKernels/upstream-search avenues turned up nothing new to add.
+
+## What the device actually showed
+
+This kernel uses Qualcomm's WALT cpufreq governor (`kernel/sched/walt/`),
+not upstream `schedutil` -- confirmed via `scaling_governor` reading `walt`
+on all three cluster policies. WALT's equivalent of schedutil's
+`rate_limit_us` is a pair of tunables, `up_rate_limit_us` and
+`down_rate_limit_us`, which debounce how often the governor is allowed to
+raise/lower the frequency again after the last change.
+
+Pulled live via sysfs (`/sys/devices/system/cpu/cpufreq/policy{0,3,7}/walt/`):
+
+| Cluster | up_rate_limit_us | down_rate_limit_us | hispeed_load | hispeed_freq |
+|---|---|---|---|---|
+| policy0 (little) | 0 | 0 | 90 | 1267200 |
+| policy3 (mid/gold) | 0 | 0 | 90 | 1555200 |
+| policy7 (prime) | 0 | 0 | 90 | 1728000 |
+
+`hispeed_load`/`hispeed_freq` are clearly set by a vendor boot-time service
+(they differ per cluster and match sane values), but `up_rate_limit_us` and
+`down_rate_limit_us` are left at the kernel's own zero-initialized default
+(`waltgov_init()` in `kernel/sched/walt/cpufreq_walt.c` never sets them --
+confirmed by reading the function; only `hispeed_load`,
+`target_load_thresh`, `target_load_shift`, and `rtg_boost_freq` get
+defaults there). Nothing in userspace ever writes to these two files either,
+so the governor is free to re-evaluate and change frequency on every single
+WALT load-tracking window update, with no debounce at all.
+
+## The change
+
+In `waltgov_init()`, right after the existing tunable defaults, set:
+
+    tunables->up_rate_limit_us = 4000;
+    tunables->down_rate_limit_us = 2000;
+
+Rationale: every DVFS frequency change has a real (if individually small)
+energy and latency cost (voltage/clock regulator settling). At 0/0 the
+governor can and does chase every short-lived utilization blip up and back
+down, paying that cost far more often than the workload actually needs.
+Adding debounce cuts that churn. The asymmetry (slower to go up, faster to
+come back down) is a deliberate power-leaning choice: a transient spike has
+to sustain itself for 4ms before pulling the frequency up, but once load
+drops the frequency is allowed to fall back after only 2ms, so time spent
+needlessly parked at a higher frequency is minimized. Both values are still
+far below anything perceptible -- a 90-120Hz frame budget is 8-11ms, so
+even the 4ms up-debounce is under one frame.
+
+## What this is not
+
+This is not a value copied from a known-good external patch, device tree,
+or another kernel's defaults -- there was nothing to find (WALT's own
+per-device device-tree properties for these two tunables live in the
+vendor/OEM tree, which isn't part of what this builder compiles). It is a
+first educated guess based on the measured 0/0 starting point, meant to be
+refined with on-device testing (`dumpsys batterystats`, subjective
+responsiveness) the same way the WildKernels power batch was, not treated
+as a settled value. Both tunables remain live-writable via sysfs
+(`.../walt/up_rate_limit_us`, `.../walt/down_rate_limit_us`) for further
+on-device experimentation without needing a rebuild.
+
+Verified: dry-run + real `patch -p1` apply against a fresh clone of the
+pinned kernel source, zero offset/fuzz.

@@ -501,6 +501,36 @@ why the upstream `reduce_freeze_timeout.patch` hunk needed re-targeting (this
 kernel's vendor tree had already lowered the default from mainline's 20s to
 5s, not the 20s the patch assumes).
 
+### Experimental: WALT cpufreq governor rate-limit tuning (self-authored, unverified by anyone else)
+
+Applied by `apply_experimental_walt_rate_limit()`. Unlike every patch above,
+this one is not vendored from WildKernels, rkbkosp, or any other external
+source — it's a first-party change, written in-house from live telemetry
+pulled off a flashed OnePlus 11, not a value copied from a known-good patch
+or device tree.
+
+This kernel's cpufreq governor is Qualcomm's WALT (`kernel/sched/walt/`),
+not upstream `schedutil`. Reading `.../cpufreq/policy{0,3,7}/walt/` on-device
+showed `up_rate_limit_us` and `down_rate_limit_us` at `0`/`0` on every
+cluster — the vendor boot service sets `hispeed_load`/`hispeed_freq` but
+never these two, and the kernel's own `waltgov_init()` never defaults them
+either, so the governor had zero debounce between frequency changes. The
+patch sets:
+
+| Tunable | Was | Now |
+| --- | --- | --- |
+| `up_rate_limit_us` | 0 | 4000 |
+| `down_rate_limit_us` | 0 | 2000 |
+
+The asymmetry is deliberate: slower to chase a transient load spike upward,
+quicker to let the frequency fall back down once load passes, to minimize
+time spent needlessly parked at a higher frequency. Both values stay well
+under a single 90–120Hz frame budget (8–11ms), and both remain live-writable
+via sysfs for further tuning without a rebuild. See
+`experimental-walt-rate-limit.patch.source` for the full data and reasoning.
+Treat this one as a starting point pending real on-device testing, not a
+settled value — it hasn't been field-tested by anyone but us yet.
+
 ### Feature-gated fixes
 
 Unlike the two batches above, these only apply when their related feature is

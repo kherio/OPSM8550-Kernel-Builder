@@ -1,0 +1,32 @@
+diff --git a/kernel/sched/walt/cpufreq_walt.c b/kernel/sched/walt/cpufreq_walt.c
+index c1ad888468c1..a6bc540af63f 100644
+--- a/kernel/sched/walt/cpufreq_walt.c
++++ b/kernel/sched/walt/cpufreq_walt.c
+@@ -1012,6 +1012,27 @@ static int waltgov_init(struct cpufreq_policy *policy)
+ 	tunables->target_load_thresh = DEFAULT_TARGET_LOAD_THRESH;
+ 	tunables->target_load_shift = DEFAULT_TARGET_LOAD_SHIFT;
+ 
++	/*
++	 * Give the governor a little debounce instead of the stock 0us/0us
++	 * (verified live on a OnePlus 11: every policy ships with
++	 * up_rate_limit_us=0 and down_rate_limit_us=0, i.e. no rate limiting
++	 * at all; the vendor boot service only ever programs hispeed_load/
++	 * hispeed_freq, never these two). At 0/0 the governor is free to
++	 * re-evaluate and switch frequency on every WALT window update,
++	 * which on real workloads means a lot of very short-lived frequency
++	 * transitions for noise that lasts a few ms. Each DVFS transition
++	 * has a real (if individually small) energy/latency cost, so this
++	 * adds a small, deliberately asymmetric debounce: slower to chase a
++	 * transient spike upward (up_rate_limit_us), quicker to let the
++	 * frequency fall back down once load passes (down_rate_limit_us).
++	 * Both values are far below anything perceptible (a 90-120Hz frame
++	 * budget is 8-11ms) and are plain sysfs-writable tunables, so this
++	 * is a starting point to refine after on-device testing, not a
++	 * value taken from any external patch.
++	 */
++	tunables->up_rate_limit_us = 4000;
++	tunables->down_rate_limit_us = 2000;
++
+ 	if (is_min_cluster_cpu(policy->cpu))
+ 		tunables->rtg_boost_freq = DEFAULT_SILVER_RTG_BOOST_FREQ;
+ 	else if (is_max_cluster_cpu(policy->cpu))

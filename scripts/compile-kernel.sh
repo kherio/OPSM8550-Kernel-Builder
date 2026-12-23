@@ -205,6 +205,7 @@ apply_rkbkosp_backports "${SCRIPT_DIR}/patches"
 apply_wildkernels_tunables "${SCRIPT_DIR}/patches"
 apply_wildkernels_perf_batch "${SCRIPT_DIR}/patches"
 apply_wildkernels_power_batch "${SCRIPT_DIR}/patches"
+apply_experimental_walt_rate_limit "${SCRIPT_DIR}/patches"
 
 if [[ "${TCP_BBR3:-0}" == 1 ]]; then
   apply_bbr3_backport "${SCRIPT_DIR}/patches"
