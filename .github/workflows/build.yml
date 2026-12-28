@@ -162,6 +162,14 @@ on:
         options:
           - Keep stock kernel code (default)
           - Apply ptrace + Unicode fixes (experimental)
+      cpu_governor:
+        description: Default cpufreq governor. WALT keeps the vendor governor (plus our own small rate-limit tuning); schedutil redirects it at the sysfs level to a community-tuned (Sultan Alsawaf) schedutil instead, a bigger and less device-tested change. Default WALT.
+        required: true
+        type: choice
+        default: Keep WALT (vendor governor, default)
+        options:
+          - Keep WALT (vendor governor, default)
+          - Force Sultan-tuned schedutil instead of WALT (experimental)
 
 permissions:
   contents: read
@@ -247,6 +255,7 @@ jobs:
           INPUT_DROIDSPACES: ${{ inputs.droidspaces }}
           INPUT_WIFI_DRIVER: ${{ inputs.wifi_driver }}
           INPUT_ROOT_HIDING_FIXES: ${{ inputs.root_hiding_fixes }}
+          INPUT_CPU_GOVERNOR: ${{ inputs.cpu_governor }}
         run: bash scripts/resolve-profile.sh
 
       - name: Set build metadata

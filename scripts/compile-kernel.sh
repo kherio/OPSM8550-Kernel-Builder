@@ -57,6 +57,7 @@ DROIDSPACES_CONFIG_DIR="${SCRIPT_DIR}/configs"
 : "${DROIDSPACES:=0}"
 : "${WIFI_RTL88X2BU:=0}"
 : "${ROOT_HIDING_FIXES:=0}"
+: "${CPU_GOVERNOR_SCHEDUTIL:=0}"
 
 BUILD_STARTED_AT="$(date +%s)"
 CONFIG_SECONDS=0
@@ -205,7 +206,12 @@ apply_rkbkosp_backports "${SCRIPT_DIR}/patches"
 apply_wildkernels_tunables "${SCRIPT_DIR}/patches"
 apply_wildkernels_perf_batch "${SCRIPT_DIR}/patches"
 apply_wildkernels_power_batch "${SCRIPT_DIR}/patches"
-apply_experimental_walt_rate_limit "${SCRIPT_DIR}/patches"
+
+if [[ "$CPU_GOVERNOR_SCHEDUTIL" == 1 ]]; then
+  apply_cpufreq_force_schedutil "${SCRIPT_DIR}/patches"
+else
+  apply_experimental_walt_rate_limit "${SCRIPT_DIR}/patches"
+fi
 
 if [[ "${TCP_BBR3:-0}" == 1 ]]; then
   apply_bbr3_backport "${SCRIPT_DIR}/patches"

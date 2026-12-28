@@ -334,6 +334,7 @@ before. Each one is recorded in the run summary and in the diagnostics artifact.
 | `baseband_guard`    | `Off (default)` / `Enable Baseband-guard LSM (experimental)` | Integrates [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard) at a pinned commit as a built-in LSM (`CONFIG_BBG=y`, `baseband_guard` appended to `CONFIG_LSM`). Boot/recovery protection is left off so the kernel can still be flashed from Android. Proof: `bbg-proof.txt`, `bbg-source-proof.txt`. |
 | `droidspaces`       | `Off (default)` / `Enable Droidspaces support with kABI patch (experimental)` | Applies the Droidspaces-OSS GKI patch that moves `sysvsem`/`sysvshm` into `task_struct`'s `ANDROID_KABI_RESERVE(6..8)` padding (the build fails if those slots are not free), then enables the ABI-safe options in `scripts/configs/droidspaces.config`. `CONFIG_CFS_BANDWIDTH` and `CONFIG_CGROUP_PIDS` are never enabled and the build fails if they end up on, because they change the kABI. Proof: `droidspaces-proof.txt`, `droidspaces-source-proof.txt`. |
 | `wifi_driver`       | `Off (default)` / `Build RTL8812BU module for TP-Link Archer T3U Plus (separate KernelSU module ZIP)` | After the `Image`, builds the morrownr `88x2bu` driver (pinned commit, USB 2357:0138, cfg80211 only, monitor mode) as an external module against the same tree and signs it with the kernel's key. Output is `NetHunter-WiFi-RTL88x2BU_<kernel>_<timestamp>.zip` in the release assets, a KernelSU module that loads nothing at boot (`nh-wifi.sh load`). A failure here only warns; the kernel is still produced. Proof: `wifi-driver-proof.txt`. |
+| `cpu_governor`      | `Keep WALT (vendor governor, default)` / `Force Sultan-tuned schedutil instead of WALT (experimental)` | Default keeps WALT plus our own small rate-limit tuning (see "Experimental: WALT cpufreq governor rate-limit tuning" below). The alternative applies `wildkernels-cpufreq-force-schedutil.patch` + `wildkernels-schedutil-sultan.patch` instead, redirecting the governor to a community-tuned schedutil and skipping the WALT tuning entirely (mutually exclusive — see "Experimental alternative: force schedutil instead of WALT" below). |
 
 ### NetHunter notes
 
@@ -532,6 +533,41 @@ via sysfs for further tuning without a rebuild. See
 `experimental-walt-rate-limit.patch.source` for the full data and reasoning.
 Treat this one as a starting point pending real on-device testing, not a
 settled value — it hasn't been field-tested by anyone but us yet.
+
+Only applied when `cpu_governor` is left at its default (`Keep WALT`); see
+below for the alternative.
+
+### Experimental alternative: force schedutil instead of WALT
+
+Selectable via the `cpu_governor` workflow input
+(`Force Sultan-tuned schedutil instead of WALT`). Mutually exclusive with
+the WALT tuning above — picking this skips it entirely, since the WALT
+governor stops being used for cpufreq decisions and its tunables would be
+dead weight.
+
+This applies two WildKernels patches, both targeting this exact class of
+device:
+
+| Patch | Effect |
+| --- | --- |
+| `wildkernels-cpufreq-force-schedutil.patch` | Adds a redirect in `store_scaling_governor()` (`drivers/cpufreq/cpufreq.c`): any governor name other than `schedutil`/`performance`/`powersave` gets silently rewritten to `schedutil`. This specifically targets OPLUS vendor boot scripts that select `"uag"`/`"walt"` — intercepted at the sysfs write, so the vendor service still "succeeds" but schedutil ends up active instead |
+| `wildkernels-schedutil-sultan.patch` | Sultan Alsawaf's schedutil tuning series: amends in-flight frequency updates instead of dropping them, binds the sugov kthread with `set_cpus_allowed_ptr` when DVFS-from-any-CPU is supported, steps down to the next-lower frequency table entry when the target is within 20% of it, removes the "don't lower frequency unless the CPU was recently idle" guard (lets frequency drop sooner), sets the default `rate_limit_us` to 2000, and skips the rate limit entirely for upward changes when frequency-invariant utilization tracking is present (so it only debounces frequency *drops*, never increases) |
+
+**This is a materially bigger change than the WALT tuning above**: it
+doesn't just tweak two numbers, it stops WALT from making cpufreq decisions
+at all — the vendor's `hispeed_load`/`hispeed_freq` tuning becomes inert,
+replaced by Sultan's schedutil logic end to end. It comes from Sultan's
+kernel (originally for Google Tensor devices), ported by WildKernels to
+generic `android13-5.15` bases; it is not confirmed field-tested
+specifically on SM8550/Kalama. The second patch also needed a small
+local adaptation here: this tree's `cpufreq_schedutil.c` already carries a
+newer upstream backport (`sugov_update_rate_limit_us`/`_us_sync`, for live
+`rate_limit_us` updates) that WildKernels' original hunks didn't expect —
+re-split around it with no change to the actual logic being grafted in.
+
+Treat both the WALT tuning and this swap as two different, mutually
+exclusive experiments: pick one per build, not both, so a battery/thermal
+test actually tells you which approach helped.
 
 ### Feature-gated fixes
 

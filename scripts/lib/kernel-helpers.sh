@@ -786,3 +786,48 @@ apply_experimental_walt_rate_limit() {
   }
   echo "[+] Applied experimental WALT rate-limit tuning (up=4000us, down=2000us, was 0/0)."
 }
+
+# Experimental alternative to the WALT tuning above: instead of hand-tuning
+# the vendor WALT governor, redirect the sysfs governor-store path to force
+# schedutil (WildKernels' cpufreq_force_schedutil_5.15.patch, which targets
+# exactly this class of device: OPLUS vendor init selects "uag"/"walt" as
+# the boot-time governor, and this patch rewrites that request to
+# "schedutil"), then load Sultan Alsawaf's schedutil tuning series on top.
+# This replaces WALT's cpufreq decision-making entirely (vendor
+# hispeed_load/hispeed_freq tunables become inert); it is NOT combined with
+# apply_experimental_walt_rate_limit() above -- the caller picks one or the
+# other via CPU_GOVERNOR_SCHEDUTIL. Community-authored (WildKernels/Sultan
+# Alsawaf), but not confirmed field-tested specifically on SM8550/kalama, so
+# flagged experimental same as the WALT tuning it replaces.
+apply_cpufreq_force_schedutil() {
+  local patch_dir="$1"
+  local patch_file
+
+  for patch_file in \
+    wildkernels-cpufreq-force-schedutil.patch \
+    wildkernels-schedutil-sultan.patch \
+  ; do
+    test -f "${patch_dir}/${patch_file}" || {
+      echo "::error::${patch_file} is missing from ${patch_dir}."
+      exit 1
+    }
+    patch -p1 --forward --no-backup-if-mismatch < "${patch_dir}/${patch_file}" || {
+      echo "::error::${patch_file} did not apply to this kernel source."
+      exit 1
+    }
+  done
+
+  grep -Fq 'strcpy(str_governor, "schedutil");' drivers/cpufreq/cpufreq.c || {
+    echo "::error::cpufreq governor force-redirect is not present in cpufreq.c after patching."
+    exit 1
+  }
+  grep -Fq 'tunables->rate_limit_us = 2000;' kernel/sched/cpufreq_schedutil.c || {
+    echo "::error::schedutil default rate_limit_us is not present in cpufreq_schedutil.c after patching."
+    exit 1
+  }
+  grep -Fq 'static bool sugov_should_rate_limit(struct sugov_policy *sg_policy, u64 time)' kernel/sched/cpufreq_schedutil.c || {
+    echo "::error::sugov_should_rate_limit() is not present in cpufreq_schedutil.c after patching."
+    exit 1
+  }
+  echo "[+] Applied cpufreq governor force-redirect + Sultan-tuned schedutil (replacing WALT as the active cpufreq governor)."
+}

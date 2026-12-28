@@ -30,6 +30,7 @@ INPUT_NETHUNTER="${INPUT_NETHUNTER:-Keep stock kernel config (default)}"
 INPUT_BASEBAND_GUARD="${INPUT_BASEBAND_GUARD:-Off (default)}"
 INPUT_DROIDSPACES="${INPUT_DROIDSPACES:-Off (default)}"
 INPUT_WIFI_DRIVER="${INPUT_WIFI_DRIVER:-Build RTL8812BU module for TP-Link Archer T3U Plus (separate KernelSU module ZIP)}"
+INPUT_CPU_GOVERNOR="${INPUT_CPU_GOVERNOR:-Keep WALT (vendor governor, default)}"
 
 resolve_build_profile "$INPUT_BUILD_PROFILE"
 resolve_root_solution "$INPUT_ROOT_SOLUTION"
@@ -103,6 +104,15 @@ case "$INPUT_DROIDSPACES" in
   "Enable Droidspaces support with kABI patch (experimental)") DROIDSPACES=1 ;;
   *)
     echo "::error::Unknown Droidspaces mode: $INPUT_DROIDSPACES"
+    exit 1
+    ;;
+esac
+
+case "$INPUT_CPU_GOVERNOR" in
+  "Keep WALT (vendor governor, default)") CPU_GOVERNOR_SCHEDUTIL=0 ;;
+  "Force Sultan-tuned schedutil instead of WALT (experimental)") CPU_GOVERNOR_SCHEDUTIL=1 ;;
+  *)
+    echo "::error::Unknown CPU governor mode: $INPUT_CPU_GOVERNOR"
     exit 1
     ;;
 esac
@@ -348,6 +358,7 @@ esac
   echo "DROIDSPACES=$DROIDSPACES"
   echo "WIFI_RTL88X2BU=$WIFI_RTL88X2BU"
   echo "ROOT_HIDING_FIXES=$ROOT_HIDING_FIXES"
+  echo "CPU_GOVERNOR_SCHEDUTIL=$CPU_GOVERNOR_SCHEDUTIL"
   echo "SOURCE_LAYOUT=$SOURCE_LAYOUT"
   echo "KERNEL_SOURCE=$KERNEL_SOURCE"
   echo "SOURCE_NAME=$SOURCE_NAME"
@@ -440,6 +451,7 @@ esac
   echo "- Droidspaces: $DROIDSPACES"
   echo "- RTL88x2BU Wi-Fi module: $WIFI_RTL88X2BU"
   echo "- Root hiding fixes (ptrace + Unicode): $ROOT_HIDING_FIXES"
+  echo "- CPU governor: $([ "$CPU_GOVERNOR_SCHEDUTIL" == 1 ] && echo "forced Sultan-tuned schedutil (experimental)" || echo "WALT (vendor, default)")"
   echo "- Mode: $INPUT_BUILD_MODE"
   if [[ -n "$SUPPORTED_ANDROID_VERSIONS" ]]; then
     echo "- Android package check: $SUPPORTED_ANDROID_VERSIONS"
