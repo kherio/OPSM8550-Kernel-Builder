@@ -216,6 +216,18 @@ case "$KSU_TYPE" in
   FinaSU|FinaSU-with-susfs|FinaSU-with-susfs-nomount)
     KSU_REPO="https://github.com/LyraVoid/FinaSU.git"
     KSU_REF="master"
+    if [[ "$KSU_TYPE" == *susfs* ]]; then
+      # 2026-12-24's "kernel: Add independent path hiding with SUSFS
+      # priority" (d98db12) made path_hide.c call the extern
+      # susfs_is_fuse_dirent_sus_path(), which our pinned
+      # finasu_compatible_susfs_commit() (chosen for vfs_statx() hunk
+      # compatibility, not for this) does not define -- link fails with
+      # "undefined symbol: susfs_is_fuse_dirent_sus_path". Retain the
+      # revision that passed the full FinaSU+SUSFS+NoMount build on Dec 23
+      # until the SUSFS pin above is bumped to a commit that defines it too.
+      KSU_REF="19ab34b16668c09dc62a544b1d6f500712c61807"
+      KSU_COMMIT="$KSU_REF"
+    fi
     ;;
   SukiSU-Ultra-with-KPM|SukiSU-Ultra-with-susfs-KPM|SukiSU-Ultra-with-susfs-nomount-KPM|SukiSU-Ultra-with-susfs-zeromount-KPM)
     KSU_REPO="https://github.com/SukiSU-Ultra/SukiSU-Ultra.git"
