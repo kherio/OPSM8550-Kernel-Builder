@@ -58,6 +58,7 @@ DROIDSPACES_CONFIG_DIR="${SCRIPT_DIR}/configs"
 : "${WIFI_RTL88X2BU:=0}"
 : "${ROOT_HIDING_FIXES:=0}"
 : "${CPU_GOVERNOR_SCHEDUTIL:=0}"
+: "${IO_SCHEDULER_ADIOS:=0}"
 
 BUILD_STARTED_AT="$(date +%s)"
 CONFIG_SECONDS=0
@@ -211,6 +212,10 @@ if [[ "$CPU_GOVERNOR_SCHEDUTIL" == 1 ]]; then
   apply_cpufreq_force_schedutil "${SCRIPT_DIR}/patches"
 else
   apply_experimental_walt_rate_limit "${SCRIPT_DIR}/patches"
+fi
+
+if [[ "$IO_SCHEDULER_ADIOS" == 1 ]]; then
+  apply_adios_ioscheduler "${SCRIPT_DIR}/patches"
 fi
 
 if [[ "${TCP_BBR3:-0}" == 1 ]]; then

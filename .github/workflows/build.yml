@@ -170,6 +170,14 @@ on:
         options:
           - Keep WALT (vendor governor, default)
           - Force Sultan-tuned schedutil instead of WALT (experimental)
+      io_scheduler:
+        description: Compiles in ADIOS (Masahito Suzuki's adaptive-deadline I/O scheduler, v4/rc1), selectable at runtime via /sys/block/*/queue/scheduler; off by default and never made the system default (mq-deadline stays default)
+        required: true
+        type: choice
+        default: Off (default)
+        options:
+          - Off (default)
+          - Add ADIOS I/O scheduler, available to select (experimental)
 
 permissions:
   contents: read
@@ -256,6 +264,7 @@ jobs:
           INPUT_WIFI_DRIVER: ${{ inputs.wifi_driver }}
           INPUT_ROOT_HIDING_FIXES: ${{ inputs.root_hiding_fixes }}
           INPUT_CPU_GOVERNOR: ${{ inputs.cpu_governor }}
+          INPUT_IO_SCHEDULER: ${{ inputs.io_scheduler }}
         run: bash scripts/resolve-profile.sh
 
       - name: Set build metadata

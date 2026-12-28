@@ -341,6 +341,23 @@ apply_kfence_off_config() {
   set_config_value "$config_file" CONFIG_KFENCE_SAMPLE_INTERVAL 0
 }
 
+# Compiles in ADIOS (WildKernels' wildkernels-adios-ioscheduler.patch,
+# upstream block/adios.c), an alternative MQ I/O scheduler, but does NOT make
+# it the system default -- this device's single-queue UFS already defaults
+# to mq-deadline (see elevator_get_default() in block/elevator.c), and that
+# stays the default here. ADIOS is only made selectable at runtime via
+# `echo adios > /sys/block/<dev>/queue/scheduler`, no rebuild needed to try
+# it or go back. Not field-tested on this device; it's a bigger, newer
+# (marked 4.0.0-rc1) piece of code than a tunable, hence opt-in and
+# non-default rather than a straight replacement.
+apply_adios_ioscheduler_config() {
+  local config_file="$1"
+
+  [[ "${IO_SCHEDULER_ADIOS:-0}" == 1 ]] || return 0
+  enable_config_values "$config_file" CONFIG_MQ_IOSCHED_ADIOS
+  disable_config_values "$config_file" CONFIG_MQ_IOSCHED_DEFAULT_ADIOS
+}
+
 # NetHunter support: USB gadget functions the stock config lacks (RNDIS, OBEX,
 # ECM subset) plus leaf drivers for USB serial, Bluetooth, Ethernet, NFC, CAN
 # and RTL-SDR adapters. Core options must survive olddefconfig; optional ones
@@ -422,6 +439,7 @@ apply_variant_configs() {
   apply_lazy_rcu_config "$config_file"
   apply_wq_power_efficient_config "$config_file"
   apply_kfence_off_config "$config_file"
+  apply_adios_ioscheduler_config "$config_file"
   apply_nethunter_config "$config_file"
   apply_droidspaces_config "$config_file"
   apply_bbg_config "$config_file"
@@ -830,4 +848,36 @@ apply_cpufreq_force_schedutil() {
     exit 1
   }
   echo "[+] Applied cpufreq governor force-redirect + Sultan-tuned schedutil (replacing WALT as the active cpufreq governor)."
+}
+
+# Vendors WildKernels' adios_ioscheduler_5.15.patch (upstream: Masahito
+# Suzuki's ADIOS v4, "4.0.0-rc1") as a new, selectable MQ I/O scheduler
+# (block/adios.c). It predicts each request's device time from past
+# completions, bounds what is in flight by it, and uses that same cost to
+# prioritize reads over writes, share the device fairly between
+# processes/cgroups, and honor I/O priorities -- aimed at low worst-case
+# read latency (UI/app responsiveness) without giving up throughput. See
+# apply_adios_ioscheduler_config() for why it stays opt-in, non-default.
+apply_adios_ioscheduler() {
+  local patch_dir="$1"
+  local patch_file="wildkernels-adios-ioscheduler.patch"
+
+  test -f "${patch_dir}/${patch_file}" || {
+    echo "::error::${patch_file} is missing from ${patch_dir}."
+    exit 1
+  }
+  patch -p1 --forward --no-backup-if-mismatch < "${patch_dir}/${patch_file}" || {
+    echo "::error::${patch_file} did not apply to this kernel source."
+    exit 1
+  }
+
+  test -f block/adios.c || {
+    echo "::error::block/adios.c is missing after applying ${patch_file}."
+    exit 1
+  }
+  grep -Fq 'config MQ_IOSCHED_ADIOS' block/Kconfig.iosched || {
+    echo "::error::MQ_IOSCHED_ADIOS Kconfig entry is not present in block/Kconfig.iosched after patching."
+    exit 1
+  }
+  echo "[+] Applied ADIOS I/O scheduler (block/adios.c, selectable via CONFIG_MQ_IOSCHED_ADIOS, not made the system default)."
 }

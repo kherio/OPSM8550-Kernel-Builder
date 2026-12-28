@@ -335,6 +335,7 @@ before. Each one is recorded in the run summary and in the diagnostics artifact.
 | `droidspaces`       | `Off (default)` / `Enable Droidspaces support with kABI patch (experimental)` | Applies the Droidspaces-OSS GKI patch that moves `sysvsem`/`sysvshm` into `task_struct`'s `ANDROID_KABI_RESERVE(6..8)` padding (the build fails if those slots are not free), then enables the ABI-safe options in `scripts/configs/droidspaces.config`. `CONFIG_CFS_BANDWIDTH` and `CONFIG_CGROUP_PIDS` are never enabled and the build fails if they end up on, because they change the kABI. Proof: `droidspaces-proof.txt`, `droidspaces-source-proof.txt`. |
 | `wifi_driver`       | `Off (default)` / `Build RTL8812BU module for TP-Link Archer T3U Plus (separate KernelSU module ZIP)` | After the `Image`, builds the morrownr `88x2bu` driver (pinned commit, USB 2357:0138, cfg80211 only, monitor mode) as an external module against the same tree and signs it with the kernel's key. Output is `NetHunter-WiFi-RTL88x2BU_<kernel>_<timestamp>.zip` in the release assets, a KernelSU module that loads nothing at boot (`nh-wifi.sh load`). A failure here only warns; the kernel is still produced. Proof: `wifi-driver-proof.txt`. |
 | `cpu_governor`      | `Keep WALT (vendor governor, default)` / `Force Sultan-tuned schedutil instead of WALT (experimental)` | Default keeps WALT plus our own small rate-limit tuning (see "Experimental: WALT cpufreq governor rate-limit tuning" below). The alternative applies `wildkernels-cpufreq-force-schedutil.patch` + `wildkernels-schedutil-sultan.patch` instead, redirecting the governor to a community-tuned schedutil and skipping the WALT tuning entirely (mutually exclusive — see "Experimental alternative: force schedutil instead of WALT" below). |
+| `io_scheduler`      | `Off (default)` / `Add ADIOS I/O scheduler, available to select (experimental)` | Applies `wildkernels-adios-ioscheduler.patch` (upstream `block/adios.c`, Masahito Suzuki's ADIOS v4) and sets `CONFIG_MQ_IOSCHED_ADIOS=y`. Compiled in and selectable via `/sys/block/*/queue/scheduler`, but `CONFIG_MQ_IOSCHED_DEFAULT_ADIOS` is left off, so this device's existing default (`mq-deadline`, single-queue UFS) is unchanged unless you switch to it yourself. See "Experimental: ADIOS I/O scheduler" below. |
 
 ### NetHunter notes
 
@@ -568,6 +569,37 @@ re-split around it with no change to the actual logic being grafted in.
 Treat both the WALT tuning and this swap as two different, mutually
 exclusive experiments: pick one per build, not both, so a battery/thermal
 test actually tells you which approach helped.
+
+### Experimental: ADIOS I/O scheduler
+
+Selectable via the `io_scheduler` workflow input (`Add ADIOS I/O scheduler,
+available to select`). Vendors `wildkernels-adios-ioscheduler.patch`
+(upstream `block/adios.c`, marked `4.0.0-rc1`, single author Masahito
+Suzuki) as a new MQ I/O scheduler alongside the stock `mq-deadline`/`kyber`/
+`none`. It prices every request as its predicted device time (learned from
+past completions), and uses that one quantity three ways: orders requests
+by flow (process/cgroup) fairness and I/O priority, charging reads a
+fraction of a write's cost so a reader wins against a writer of equal
+weight; bounds how much is in flight by it instead of simple FIFO queuing;
+and briefly holds the device idle for a flow's next request when that's
+cheaper than dispatching an alternative. The goal is low worst-case read
+latency (UI/app responsiveness even while something writes in the
+background) without giving up throughput.
+
+This is **not** made the system default: `CONFIG_MQ_IOSCHED_DEFAULT_ADIOS`
+is deliberately left off, so `elevator_get_default()` in `block/elevator.c`
+keeps picking `mq-deadline` for this single-queue UFS device, same as
+before. ADIOS is only compiled in and selectable, so it can be tried (and
+reverted) at runtime with no rebuild:
+
+```
+echo adios > /sys/block/sda/queue/scheduler   # or whichever block device
+cat /sys/block/sda/queue/scheduler            # confirm: [adios] shown as active
+```
+
+Treat it as unverified on this device: it's a much larger, newer piece of
+code (close to 1,900 lines) than any tunable above, so if something goes
+wrong with it, the blast radius is "all storage I/O," not one sysfs value.
 
 ### Feature-gated fixes
 
