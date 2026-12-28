@@ -657,6 +657,8 @@ apply_wildkernels_perf_batch() {
     wildkernels-disable-cache-hot-buddy.patch \
     wildkernels-f2fs-gc-sleep-time.patch \
     wildkernels-memcmp-optimized.patch \
+    wildkernels-kernfs-stackbuf.patch \
+    wildkernels-rcu-unbound.patch \
   ; do
     test -f "${patch_dir}/${patch_file}" || {
       echo "::error::Perf-batch patch ${patch_file} is missing from ${patch_dir}."
@@ -704,7 +706,15 @@ apply_wildkernels_perf_batch() {
     echo "::error::memcmp-optimized NEON loop is not present in arch/arm64/lib/memcmp.S after patching."
     exit 1
   }
-  echo "[+] Applied WildKernels perf batch (int_sqrt, memcpy prefetch, CPU scan order, F2FS fsync/GC, IRQ logspam, cache-hot-buddy, memcmp)."
+  grep -Fq 'char buf_onstack[SZ_64] __aligned(sizeof(long));' fs/kernfs/file.c || {
+    echo "::error::kernfs on-stack write buffer is not present in fs/kernfs/file.c after patching."
+    exit 1
+  }
+  grep -Fq 'WQ_MEM_RECLAIM | WQ_UNBOUND' kernel/rcu/tree.c || {
+    echo "::error::rcu_gp/rcu_par_gp WQ_UNBOUND flag is not present in kernel/rcu/tree.c after patching."
+    exit 1
+  }
+  echo "[+] Applied WildKernels perf batch (int_sqrt, memcpy prefetch, CPU scan order, F2FS fsync/GC, IRQ logspam, cache-hot-buddy, memcmp, kernfs stack buffer, unbound RCU GP workqueues)."
 }
 
 # Third WildKernels batch: power/suspend behavior, not raw throughput. Both
